@@ -33,6 +33,11 @@ interface Focusable {
 
 export interface RadarProps {
   locale: Locale;
+  /**
+   * Map supplied by the shell; when the prop is present (even null while the
+   * shell loads) the radar never fetches and the shell owns the messaging.
+   */
+  map?: RadarMap | null;
   /** Called when a node is selected by click or by keyboard activation. */
   onSelect?: (nodeId: string) => void;
   /** Node ids whose claims are currently stale; they get the dashed halo. */
@@ -67,18 +72,21 @@ function nodeClassName(highRisk: boolean): string {
   return highRisk ? `${base} fill-sonda-warning` : `${base} fill-sonda-accent`;
 }
 
-export function Radar({ locale, onSelect, staleNodeIds }: RadarProps): JSX.Element {
-  const [map, setMap] = useState<RadarMap | null>(null);
+export function Radar({ locale, map, onSelect, staleNodeIds }: RadarProps): JSX.Element {
+  const [ownMap, setOwnMap] = useState<RadarMap | null>(null);
   const [failed, setFailed] = useState(false);
   const reducedMotion = useMemo(() => prefersReducedMotion(window), []);
   const focusables = useRef(new Map<string, Focusable>());
 
   useEffect(() => {
+    if (map !== undefined) {
+      return;
+    }
     let active = true;
     void request("/map", parseRepositoryMap).then(
       (payload) => {
         if (active) {
-          setMap(payload);
+          setOwnMap(payload);
         }
       },
       () => {
@@ -90,9 +98,14 @@ export function Radar({ locale, onSelect, staleNodeIds }: RadarProps): JSX.Eleme
     return () => {
       active = false;
     };
-  }, []);
+  }, [map]);
 
-  const layout = useMemo(() => (map === null ? null : buildLayout(map)), [map]);
+  const resolvedMap = map !== undefined ? map : ownMap;
+
+  const layout = useMemo(
+    () => (resolvedMap === null ? null : buildLayout(resolvedMap)),
+    [resolvedMap],
+  );
 
   const isStale = (nodeId: string): boolean => staleNodeIds?.has(nodeId) ?? false;
 
@@ -239,7 +252,7 @@ export function Radar({ locale, onSelect, staleNodeIds }: RadarProps): JSX.Eleme
               )),
             )}
       </svg>
-      {map !== null && map.nodes.length === 0 ? (
+      {resolvedMap !== null && resolvedMap.nodes.length === 0 ? (
         <p className="text-sm text-slate-600 dark:text-slate-300" data-testid="radar-empty">
           {translate(locale, "radar.empty")}
         </p>

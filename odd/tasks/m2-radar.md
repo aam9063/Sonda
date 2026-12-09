@@ -49,9 +49,9 @@ Respetar `prefers-reduced-motion`.
 | T1 | S4 S5 | worker (api) | feat/m2-radar | FastAPI app on 127.0.0.1 with `/api/map`, `/api/claims`, `/api/verify` and the bind invariant |
 | T2 | S7 S1 | worker (api) | feat/m2-radar | `sonda open`: scan when needed, serve the API and the built UI on 127.0.0.1:7777 |
 | T3 | S6 | worker (radar) | feat/m2-radar | radar view: rings, nodes, sweep, reduced motion |
-| T4 | S1 S2 | inline | pending | evidence panel with tag and anchor, and the re-verify action |
-| T5 | S6 | inline | pending | accessible table view with keyboard navigation |
-| T6 | S1 | inline | pending | i18n ES/EN and light/dark mode |
+| T4 | S1 S2 | worker (ui) | feat/m2-radar | evidence panel with tag and anchor, and the re-verify action |
+| T5 | S6 | worker (ui) | feat/m2-radar | accessible table view with keyboard navigation |
+| T6 | S1 | worker (ui) | feat/m2-radar | i18n ES/EN and light/dark mode |
 | T7 | S2 | inline | pending | Playwright e2e on fixture-shop |
 | T8 | S1 | inline | pending | UI bundled into the wheel |
 
@@ -114,3 +114,27 @@ Two platform notes for later slices: the fixture generator failed once with a `P
 stale git object lock (a leftover from two builds at once) and regenerates cleanly after removing
 `testdata/fixture-shop/repo`; and the component tests carry a `@vitest-environment jsdom` pragma
 because a new vitest config outside `ui/tsconfig.json` trips the ESLint project service.
+
+### L6
+
+T4, T5 and T6 delegated together because they share `App.tsx` and the two i18n files; splitting them
+would have produced three conflicting edits of the same files. All green: 70 UI tests and 280 Python
+tests, `check.sh` exit 0.
+
+The gap L5 recorded is closed: the shell now fetches `/api/claims` once, derives the stale node ids
+from the anchor paths and feeds them to the radar, so a stale node finally shows its dashed halo in
+the live app. The shell also supplies the map to both views, which is why `Radar` gained an optional
+`map` prop: `undefined` keeps its own fetch path for tests that mount it alone.
+
+Two decisions worth writing down:
+
+- `ui/src/App.test.ts` sits next to `App.tsx`. The worker flagged it because only `App.tsx` was
+  listed, but a test beside the file it covers is the repository convention and the composition it
+  verifies (view toggle, theme persistence, stale wiring) has no other home. Ratified.
+- Features cannot import each other (the ESLint zones), so `table-view` declares its own node type
+  and both features declare their `onSelect` locally; the shell, which may import features, composes
+  them. `radar/index.ts` re-exports the map parser so the shell shares one parsing path.
+
+Known, accepted for M2: a stored light theme can flash dark for one frame because `index.html` has no
+inline theme script, and a failure of the all-claims request is silent (no halos). Both belong to the
+polish pass after T7 proves the flow end to end.
