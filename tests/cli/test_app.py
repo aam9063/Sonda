@@ -40,9 +40,10 @@ def test_no_llm_is_accepted_and_changes_nothing(mini_repo: Path) -> None:
     assert verify_without_llm.exit_code == 0, verify_without_llm.output
 
 
-def test_help_lists_the_two_commands() -> None:
+def test_help_lists_the_three_commands() -> None:
     result = runner.invoke(app, ["--help"])
 
     assert result.exit_code == 0, result.output
     assert "scan" in result.stdout
     assert "verify" in result.stdout
+    assert "open" in result.stdout
