@@ -99,7 +99,38 @@ __all__ = [
     "ClaimKind",
     "ClaimTag",
     "CoverageLimit",
+    "Edge",
+    "EdgeKind",
     "Freshness",
+    "Node",
+    "Ring",
     "Run",
     "hash_lines",
 ]
+
+
+Ring = Literal[1, 2, 3, 4]
+EdgeKind = Literal["import", "call", "route", "cochange", "covers"]
+
+
+class Node(BaseModel):
+    """One file on the radar map, with its ring, churn and risk."""
+
+    id: str
+    path: str
+    lang: str
+    ring: Ring
+    ring_claim_id: str = ""
+    churn_90d: int = 0
+    owners: list[str] = Field(default_factory=list[str])
+    risk_score: float = 0.0
+
+
+class Edge(BaseModel):
+    """One directed relationship between two nodes of the map."""
+
+    src: str
+    dst: str
+    kind: EdgeKind
+    weight: float = 1.0
+    claim_id: str = ""
