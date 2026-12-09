@@ -58,3 +58,15 @@ def plain_repo(tmp_path: Path) -> Iterator[Path]:
     make_fixture.git(repo, "add", "--all")
     make_fixture.git(repo, "commit", "--quiet", "--message", "docs", date="2026-01-01")
     yield repo
+
+
+@pytest.fixture(autouse=True)
+def wide_console(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Render Rich output at a fixed wide width.
+
+    CI runs on an 80 column terminal, where Rich wraps paths and the help panel
+    mid-word. The assertions look for whole file names and option names, so the
+    width is pinned instead of matching a wrapped rendering.
+    """
+    monkeypatch.setenv("COLUMNS", "200")
+    monkeypatch.setenv("LINES", "60")
