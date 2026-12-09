@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+.pytest_cache/
+.pyright/
+.hypothesis/
+build/
+dist/
+*.egg-info/
+.prof/
+
+# uv
+.uv-cache/
+
+# Node and UI
+node_modules/
+ui/dist/
+ui/coverage/
+ui/e2e/artifacts/
+*.tsbuildinfo
+pnpm-debug.log*
+.eslintcache
+
+# Sonda runtime artifacts written into the target repository
+.sonda/
+
+# Generated fixture repository
+testdata/fixture-shop/repo/
+
+# Tool caches owned by the local shell
+.atl/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
