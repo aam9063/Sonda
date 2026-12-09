@@ -157,3 +157,12 @@ def test_wheel_builds_force_the_ui_into_the_api_package(
     module.SondaUIBuildHook.initialize(wheel, "standard", build_data)
 
     assert build_data["force_include"] == {str(dist): "sonda/api/static"}
+
+
+def test_an_empty_source_tree_leaves_a_present_build_fresh(tmp_path: Path) -> None:
+    """A checkout with no UI sources must not crash the freshness check."""
+    (tmp_path / "ui" / "dist").mkdir(parents=True)
+    (tmp_path / "ui" / "dist" / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    (tmp_path / "ui" / "src").mkdir(parents=True)
+
+    assert hatch_build().ui_build_is_fresh(tmp_path) is True

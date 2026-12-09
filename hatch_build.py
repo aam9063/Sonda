@@ -36,8 +36,10 @@ def ui_build_is_fresh(root: Path) -> bool:
     sources = root / UI_SOURCE_DIR
     if not sources.is_dir():
         return True
-    newest_source = max(path.stat().st_mtime for path in sources.rglob("*") if path.is_file())
-    return index.stat().st_mtime >= newest_source
+    source_times = [path.stat().st_mtime for path in sources.rglob("*") if path.is_file()]
+    if not source_times:
+        return True
+    return index.stat().st_mtime >= max(source_times)
 
 
 def ensure_built_ui(root: Path) -> Path:
