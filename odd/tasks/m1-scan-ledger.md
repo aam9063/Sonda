@@ -260,3 +260,18 @@ unresolvable `--base-ref` now reads as a reported CLI error instead of a raw git
 M1 is complete: scan, rules, ledger, verify, history, graph and CLI, with I-1, I-2, I-3 and I-8
 pinned by tests and the stale gate proven end to end. M2 (the radar) stays blocked until Albert
 authorizes it, per BRIEF section 14.
+
+### L10
+
+The unreproducible failure L5 recorded is now explained and fixed. It was hypothesis'
+`DeadlineExceeded`: the default 200 ms per-example deadline measures disk latency in property tests
+that write real files, and under load a first example took 572 ms. It reproduced in a full
+`scripts/check.sh` run after the CLI slice, which is the load the earlier isolated runs did not
+have. `tests/conftest.py` now registers a `sonda` profile with `deadline=None` and loads it, so the
+properties assert invariants instead of timings. Two consecutive full runs are green.
+
+The CLI slice also produced two platform-only failures that are worth remembering, because both
+were test defects and neither was visible on Windows: Rich wraps paths and the help panel at 80
+columns, so an assertion on a whole file name fails on a narrow terminal, and the stale-gate test
+appended drift at the end of the file, outside the anchored range. The console width is now pinned
+in the CLI tests, and the gate mutates the first line of every anchor that points at the file.

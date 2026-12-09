@@ -29,6 +29,28 @@ def run_json(arguments: list[str]) -> tuple[int, dict[str, Any]]:
     return result.exit_code, cast("dict[str, Any]", json.loads(result.stdout))
 
 
+def drift_inside_anchor(repo: Path, report: dict[str, Any], path: str) -> None:
+    """Change one line of every anchor that points at ``path``.
+
+    The acceptance criterion is file level: mutating a file must stale every
+    claim anchored to it. Each claim pins its own line range, so the drift has
+    to land inside every range, and no line is added or removed, which would
+    shift the ranges below it.
+    """
+    starts: set[int] = set()
+    for claim in cast("list[dict[str, Any]]", report["claims"]):
+        for anchor in cast("list[dict[str, Any]]", claim["anchors"]):
+            if anchor["path"] == path:
+                starts.add(int(anchor["start_line"]))
+    assert starts, f"no claim is anchored to {path}"
+    target = repo / path
+    lines = target.read_text(encoding="utf-8").splitlines(keepends=True)
+    for start_line in sorted(starts):
+        index = start_line - 1
+        lines[index] = lines[index].rstrip("\n") + "  # drift\n"
+    target.write_text("".join(lines), encoding="utf-8", newline="\n")
+
+
 def claims_by_path(payload: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     """Group verified claims by the paths their anchors cover."""
     grouped: dict[str, list[dict[str, Any]]] = {}
@@ -48,8 +70,7 @@ def test_mutating_one_file_stales_exactly_the_claims_anchored_to_it(tmp_path: Pa
     anchored = claims_by_path(before)
     assert ANCHORED_FILE in anchored, sorted(anchored)
 
-    target = repo / ANCHORED_FILE
-    target.write_text(target.read_text(encoding="utf-8") + "\n# drift\n", encoding="utf-8")
+    drift_inside_anchor(repo, before, ANCHORED_FILE)
 
     after_code, after = run_json(["verify", str(repo), "--json"])
 

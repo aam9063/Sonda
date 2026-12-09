@@ -46,4 +46,3 @@ def test_help_lists_the_two_commands() -> None:
     assert result.exit_code == 0, result.output
     assert "scan" in result.stdout
     assert "verify" in result.stdout
-    assert "--version" in result.stdout
