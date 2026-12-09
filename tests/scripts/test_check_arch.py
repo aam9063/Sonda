@@ -86,6 +86,17 @@ def test_shell_true_and_forbidden_calls_are_rejected(tmp_path: Path) -> None:
         assert len(findings.items) == expected, f"{relative}: {findings.items}"
 
 
+def test_syntax_error_is_reported_instead_of_crashing(tmp_path: Path) -> None:
+    package = make_package(tmp_path)
+    broken = write(package, "scan/broken.py", "def broken(:\n")
+    findings = Violations(tmp_path)
+
+    check_file(broken, findings, package)
+
+    assert len(findings.items) == 1
+    assert "syntax-error" in findings.items[0]
+
+
 def test_narrating_comments_are_rejected(tmp_path: Path) -> None:
     package = make_package(tmp_path)
     narrating = write(

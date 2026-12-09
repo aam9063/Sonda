@@ -166,7 +166,11 @@ def check_file(
     package_root: Path = PACKAGE_ROOT,
 ) -> None:
     """Apply the import and call checks to one Python source file."""
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except SyntaxError as error:
+        findings.add(path, error.lineno or 1, "syntax-error", error.msg)
+        return
     check_imports(tree, path, findings, package_root)
     check_calls(tree, path, findings)
 
