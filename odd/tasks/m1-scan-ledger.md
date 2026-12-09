@@ -75,9 +75,9 @@ un prefijo. `command:` exige un `Run` registrado. `rule:` exige un `rule_id` no 
 | T1 | S8 | inline | 95db0a1 | shared pydantic models for Anchor, Claim, Run |
 | T2 | S4 S5 S6 S7 S11 | worker, high risk, own commit | 77b7f92 + read-integrity fix | SQLite ledger enforcing I-1, I-2, I-8 and recording freshness |
 | T3 | S6 S2 | worker, high risk, own commit | feat/m1-verify | `verify` re-hashes anchors at HEAD, `--ci` exit code, hypothesis property for the re-hash |
-| T4 | S1 | inline | pending | `scan`: git ls-files, stack detection from manifests, tree-sitter parse, generated-code split |
-| T5 | S1 S10 | worker (python rules) | pending | `scan.rules` for FastAPI, Flask, Django, CLI entry points and test locations |
-| T6 | S1 S10 | worker (typescript rules) | pending | `scan.rules` for Angular routes, components and injectable services |
+| T4 | S1 | inline | 25a847c + e9f8f61 | `scan`: git ls-files, stack detection from manifests, tree-sitter parse, generated-code split |
+| T5 | S1 S10 | worker (python rules) | e60e428 | `scan.rules` for FastAPI, Flask, Django, CLI entry points and test locations |
+| T6 | S1 S10 | worker (typescript rules) | e60e428 | `scan.rules` for Angular routes, components and injectable services |
 | T7 | S1 | inline | pending | `history`: churn, co-change and current owners from `git log --numstat` |
 | T8 | S1 | inline | pending | `graph`: nodes, edges, ring assignment, risk score, `map.json` |
 | T9 | S9 | inline | pending | `sonda scan` and `sonda verify` with Rich output and `--json` |
@@ -170,3 +170,36 @@ Deferred, with the reason:
 - Capture convention handoff (L4 constraint 1) is now duplicated in `tests/verify/conftest.py`.
   T4/T5 must compute `content_sha256` with the same read (`utf-8-sig`, `newline=""`); a shared
   helper belongs to T4, when `scan` first captures an anchor.
+
+### L6
+
+T4 was implemented by a bounded worker and then verified by an independent read-only verifier
+(`Risk: item 1` and item 5). Three blockers and four gaps, all fixed in `e9f8f61` and pinned by
+`tests/scan/test_scan_regressions.py`:
+
+- B1: `_run_git` used `text=True` without an encoding, so git output was decoded with the locale
+  and a tracked `café.txt` came back as `cafÃ©.txt`; `capture_hash` would then fail to find the
+  file. Fixed with `encoding="utf-8"` (git emits UTF-8 with `-z`). Mutation proof: restoring
+  `text=True` makes the regression test fail.
+- B2: `.tsx` was parsed with the TypeScript grammar, so valid JSX produced `ERROR` nodes and the
+  file landed in `parse_failures`. Fixed by selecting the tsx parser for `.tsx`.
+- B3: a tracked file deleted from the worktree made `_parse_file` raise and abort the whole scan.
+  Fixed: `OSError` becomes a `ParseFailure` with a reason and the scan continues.
+- G1: `detect_stack` walked the tree (including untracked manifests) while `scan_repository` used
+  only tracked ones, so the two surfaces could disagree. Fixed: `detect_stack(repo, paths=None)`;
+  `scan_repository` passes the tracked list and both agree by construction.
+- G2: `capture_hash` had no containment guard and would hash a file outside the repository, or
+  follow a symlink that escapes it. Fixed: resolve and require the target to stay under the root.
+- G4: the generated marker was read from the first 5 lines, so a generator that emits a license
+  header was misclassified. Widened to 10 lines.
+- G3 (`.pyi` classified as `other`) is accepted as the documented extension-primary rule.
+
+Measured by the same verifier on 2000 small files: 10.72 s cold, 0.51 s warm, peak 2.3 MB of
+Python allocations, no descriptor growth, which extrapolates to about 27 s for 5000 files inside
+the BRIEF target of 60 s.
+
+T5 and T6 were implemented by two workers with disjoint surfaces in one worktree, each test-first.
+Their honesty guards matter more than their hits: a route path built from a variable, a component
+reached only through Angular DI, an unexported function and a spec without hooks all produce no
+claim, per BRIEF section 11. Rules never record coverage limits; that stays with whoever owns the
+ledger (I-8). The registry `sonda.scan.rules.find_claims` picks the stacks from the scan result.
