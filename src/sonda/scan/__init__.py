@@ -45,7 +45,7 @@ _WALK_SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__", ".venv", "ve
 _TYPESCRIPT_SUFFIXES = frozenset({".ts", ".tsx", ".mts", ".cts"})
 _GENERATED_DIR_SEGMENT = "generated"
 _GENERATED_MARKER = re.compile(r"generated\b.*do not edit", re.IGNORECASE | re.DOTALL)
-_MARKER_LINES = 5
+_MARKER_LINES = 10
 
 _PY_TOP_LEVEL_DEFINITIONS = frozenset(
     {"function_definition", "class_definition", "decorated_definition"}
@@ -73,8 +73,10 @@ class _PackageManifest(BaseModel):
 
 _PY_LANGUAGE = tree_sitter.Language(tree_sitter_python.language())
 _TS_LANGUAGE = tree_sitter.Language(tree_sitter_typescript.language_typescript())
+_TSX_LANGUAGE = tree_sitter.Language(tree_sitter_typescript.language_tsx())
 _PY_PARSER = tree_sitter.Parser(_PY_LANGUAGE)
 _TS_PARSER = tree_sitter.Parser(_TS_LANGUAGE)
+_TSX_PARSER = tree_sitter.Parser(_TSX_LANGUAGE)
 
 
 class StackDetection(BaseModel):
@@ -131,7 +133,12 @@ def capture_hash(repo: Path, relpath: str, start_line: int, end_line: int) -> st
     Reads with the capture convention (``utf-8-sig``, ``newline=""``) so the
     hash matches what ``verify`` re-computes at HEAD (I-3).
     """
-    text = read_text(Path(repo) / relpath)
+    root = Path(repo).resolve()
+    target = (root / relpath).resolve()
+    if not target.is_relative_to(root):
+        message = f"path escapes the repository root: {relpath}"
+        raise ValueError(message)
+    text = read_text(target)
     return hash_lines(text, start_line, end_line)
 
 
@@ -141,8 +148,16 @@ def read_text(path: Path) -> str:
         return stream.read()
 
 
-def detect_stack(repo: Path) -> StackDetection:
-    """Detect languages and Angular usage from manifests found under ``repo``."""
+def detect_stack(repo: Path, paths: list[str] | None = None) -> StackDetection:
+    """Detect languages and Angular usage from manifests.
+
+    ``paths`` are repository-relative paths to consider, typically the tracked
+    list; when they are omitted the directory tree is walked, which also sees
+    untracked files. ``scan_repository`` always passes the tracked list, so the
+    two surfaces cannot disagree about the same repository.
+    """
+    if paths is not None:
+        return _detect_stack_from_manifests(repo, _manifests_under(paths), _has_typescript(paths))
     manifests: list[str] = []
     has_typescript_source = False
     for directory, subdirectories, filenames in os.walk(repo):
@@ -204,7 +219,7 @@ def scan_repository(repo: Path) -> ScanResult:
         raise gitio.GitError(f"not a git repository: {repo}")
     tracked = gitio.ls_files(repo)
     head = gitio.head_commit(repo)
-    stack = _detect_stack_from_manifests(repo, _manifests_under(tracked), _has_typescript(tracked))
+    stack = detect_stack(repo, tracked)
     files: list[FileInfo] = []
     parse_failures: list[ParseFailure] = []
     for relative in tracked:
@@ -213,11 +228,10 @@ def scan_repository(repo: Path) -> ScanResult:
         definitions = 0
         parse_failed = False
         if language in ("python", "typescript"):
-            definitions, parse_failed = _parse_file(repo / relative, language)
-            if parse_failed:
-                parse_failures.append(
-                    ParseFailure(path=relative, reason="tree-sitter reported syntax errors")
-                )
+            definitions, failure = _parse_file(repo / relative, language)
+            if failure is not None:
+                parse_failed = True
+                parse_failures.append(ParseFailure(path=relative, reason=failure))
         files.append(
             FileInfo(
                 path=relative,
@@ -272,11 +286,23 @@ def _first_lines(path: Path, count: int = _MARKER_LINES) -> str:
         return ""
 
 
-def _parse_file(path: Path, language: Language) -> tuple[int, bool]:
-    tree = _PARSERS[language].parse(path.read_bytes())
+def _parser_for(path: Path, language: Language) -> tree_sitter.Parser:
+    if language == "typescript" and path.suffix == ".tsx":
+        return _TSX_PARSER
+    return _PARSERS[language]
+
+
+def _parse_file(path: Path, language: Language) -> tuple[int, str | None]:
+    try:
+        source = path.read_bytes()
+    except OSError as error:
+        return 0, f"file could not be read: {error}"
+    tree = _parser_for(path, language).parse(source)
     root = tree.root_node
-    failed = any(node.type == "ERROR" or node.is_missing for node in _walk(root))
-    return _count_top_level(root, language), failed
+    definitions = _count_top_level(root, language)
+    if any(node.type == "ERROR" or node.is_missing for node in _walk(root)):
+        return definitions, "tree-sitter reported syntax errors"
+    return definitions, None
 
 
 def _walk(root: tree_sitter.Node) -> list[tree_sitter.Node]:

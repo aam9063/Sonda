@@ -28,7 +28,7 @@ def _run_git(repo: Path, *args: str) -> str:
             cwd=repo,
             check=False,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
         )
     except OSError as error:
         raise GitError(f"git {args[0]} failed: could not run git in {repo}: {error}") from error
