@@ -48,7 +48,7 @@ Respetar `prefers-reduced-motion`.
 |---|---|---|---|---|
 | T1 | S4 S5 | worker (api) | feat/m2-radar | FastAPI app on 127.0.0.1 with `/api/map`, `/api/claims`, `/api/verify` and the bind invariant |
 | T2 | S7 S1 | worker (api) | feat/m2-radar | `sonda open`: scan when needed, serve the API and the built UI on 127.0.0.1:7777 |
-| T3 | S6 | inline + design | pending | radar view: rings, nodes, sweep, reduced motion |
+| T3 | S6 | worker (radar) | feat/m2-radar | radar view: rings, nodes, sweep, reduced motion |
 | T4 | S1 S2 | inline | pending | evidence panel with tag and anchor, and the re-verify action |
 | T5 | S6 | inline | pending | accessible table view with keyboard navigation |
 | T6 | S1 | inline | pending | i18n ES/EN and light/dark mode |
@@ -95,3 +95,22 @@ layer below `cli | mcp` and above `missions | report`, and the independence cont
 
 `uvicorn` is now a declared dependency: the worker imported it and it was only reachable through
 `mcp`, so leaving it transitive would have been a hidden dependency.
+
+### L5
+
+T3 (the radar) delegated to a bounded worker. Three deviations had to be decided, because the map
+payload does not carry everything the visual language asks for:
+
+- Size encodes import degree, not "complexity": `RepositoryMap` has no complexity metric. The brief's
+  wording stays aspirational until the graph computes one; the proxy is documented in the layout
+  module and in the legend.
+- Tests do not orbit as satellites: node data has no test-location signal. The rules emit
+  `test_location` claims, so T4 can attach orbit membership from `/api/claims` when it wires
+  freshness; until then the radar says nothing about tests rather than guessing.
+- The stale halo is a prop (`staleNodeIds`), and `/api/map` has no freshness. Wiring it from
+  `/api/claims` is T4's job; the radar itself never invents staleness.
+
+Two platform notes for later slices: the fixture generator failed once with a `PermissionError` on a
+stale git object lock (a leftover from two builds at once) and regenerates cleanly after removing
+`testdata/fixture-shop/repo`; and the component tests carry a `@vitest-environment jsdom` pragma
+because a new vitest config outside `ui/tsconfig.json` trips the ESLint project service.

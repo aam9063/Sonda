@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { JSX } from "react";
 
+import { Radar } from "./features/radar";
 import { locales, translate } from "./i18n";
 import type { Locale, TranslationKey } from "./i18n";
 
@@ -40,6 +41,9 @@ export function App(): JSX.Element {
             {translate(locale, LANGUAGE_KEY[option])}
           </button>
         ))}
+      </div>
+      <div className="w-full max-w-2xl">
+        <Radar locale={locale} />
       </div>
     </main>
   );

@@ -1,8 +1,23 @@
 {
   "app.title": "Sonda",
   "app.tagline": "Radar de evidencia para repositorios que todavía no conoces",
-  "app.status": "Arranque M0: el motor llega en M1 y el radar en M2",
+  "app.status": "M2: el radar ya está en vivo, el panel de evidencia llega después",
   "language.label": "Idioma",
   "language.en": "Inglés",
-  "language.es": "Español"
+  "language.es": "Español",
+  "radar.title": "Radar",
+  "radar.ring.1": "Puertas",
+  "radar.ring.2": "Aplicación",
+  "radar.ring.3": "Dominio",
+  "radar.ring.4": "Persistencia y externos",
+  "radar.empty": "Todavía no hay archivos en el radar. Ejecutá un scan sobre el repositorio primero.",
+  "radar.error": "No se pudo cargar el mapa.",
+  "radar.scanning": "Escaneando el repositorio",
+  "radar.legend.size": "El tamaño indica complejidad",
+  "radar.legend.churn": "El brillo indica cambios de los últimos 90 días",
+  "radar.legend.risk": "El ámbar indica riesgo alto",
+  "radar.legend.stale": "El halo discontinuo indica afirmaciones caducadas",
+  "radar.node.churn": "{count} cambios en los últimos 90 días",
+  "radar.node.risk-high": "riesgo alto",
+  "radar.node.stale": "afirmaciones caducadas"
 }

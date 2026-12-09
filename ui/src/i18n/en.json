@@ -1,8 +1,23 @@
 {
   "app.title": "Sonda",
   "app.tagline": "Radar of evidence for repositories you do not know yet",
-  "app.status": "M0 bootstrap: the engine arrives in M1 and the radar in M2",
+  "app.status": "M2: the radar is live, the evidence panel arrives next",
   "language.label": "Language",
   "language.en": "English",
-  "language.es": "Spanish"
+  "language.es": "Spanish",
+  "radar.title": "Radar",
+  "radar.ring.1": "Gates",
+  "radar.ring.2": "Application",
+  "radar.ring.3": "Domain",
+  "radar.ring.4": "Persistence and externals",
+  "radar.empty": "No files on the radar yet. Run a scan on the repository first.",
+  "radar.error": "The map could not be loaded.",
+  "radar.scanning": "Scanning the repository",
+  "radar.legend.size": "Size indicates complexity",
+  "radar.legend.churn": "Brightness indicates changes in the last 90 days",
+  "radar.legend.risk": "Amber indicates high risk",
+  "radar.legend.stale": "Dashed halo indicates stale claims",
+  "radar.node.churn": "{count} changes in the last 90 days",
+  "radar.node.risk-high": "high risk",
+  "radar.node.stale": "stale claims"
 }
