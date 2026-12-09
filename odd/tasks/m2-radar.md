@@ -46,8 +46,8 @@ Respetar `prefers-reduced-motion`.
 
 | ID | Spec | Route | Commit | State |
 |---|---|---|---|---|
-| T1 | S4 S5 | worker (api) | pending | FastAPI app on 127.0.0.1 with `/api/map`, `/api/claims`, `/api/verify` and the bind invariant |
-| T2 | S7 S1 | worker (api) | pending | `sonda open`: scan when needed, serve the API and the built UI on 127.0.0.1:7777 |
+| T1 | S4 S5 | worker (api) | feat/m2-radar | FastAPI app on 127.0.0.1 with `/api/map`, `/api/claims`, `/api/verify` and the bind invariant |
+| T2 | S7 S1 | worker (api) | feat/m2-radar | `sonda open`: scan when needed, serve the API and the built UI on 127.0.0.1:7777 |
 | T3 | S6 | inline + design | pending | radar view: rings, nodes, sweep, reduced motion |
 | T4 | S1 S2 | inline | pending | evidence panel with tag and anchor, and the re-verify action |
 | T5 | S6 | inline | pending | accessible table view with keyboard navigation |
@@ -75,3 +75,23 @@ Albert's original bootstrap request, verbatim, for continuity with the earlier f
 
 > Vamos a empezar. Lee los md que tienes dentro. Antes de nada vas a subir main al repo remoto y como default branch, de ahi sacas dev e igual,
 >  para el remoto y ya podemos empezar a trabajar
+
+### L4
+
+T1 and T2 delegated to a bounded worker. It stopped on a real conflict instead of weakening the
+checker: `sonda open` must import `sonda.api` to start the server, and the contracts in
+`pyproject.toml` forbid it because `cli`, `api` and `mcp` sat in one layer plus an independence
+contract over all three.
+
+The worker proposed deleting the independence contract and putting `api` under `cli | mcp`, which
+would have made `mcp -> api` legal too. The decision taken instead is narrower: `api` becomes its own
+layer below `cli | mcp` and above `missions | report`, and the independence contract now covers
+`cli` and `mcp` only. Consequences, stated on purpose:
+
+- `cli -> api` is legal: the command line is a composition root that starts the server.
+- `mcp -> api` stays illegal, because both live in the same layer.
+- `api` may import `missions` and `report` when the mission endpoints arrive in M4, which is the
+  shape `BRIEF.md` 8.3 already describes.
+
+`uvicorn` is now a declared dependency: the worker imported it and it was only reachable through
+`mcp`, so leaving it transitive would have been a hidden dependency.
