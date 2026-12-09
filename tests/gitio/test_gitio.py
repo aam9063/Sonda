@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from scripts import make_fixture
-from sonda.gitio import GitError, head_commit, is_git_repository, ls_files
+from sonda.gitio import GitError, changed_paths, head_commit, is_git_repository, ls_files
 
 
 def test_is_git_repository_true_for_repo_root(small_repo: Path) -> None:
@@ -42,3 +42,16 @@ def test_git_error_carries_stderr(tmp_path: Path) -> None:
 
     assert "git" in str(raised.value).lower()
     assert "stderr" in str(raised.value).lower() or str(raised.value).strip() != ""
+
+
+def test_changed_paths_reports_tracked_untracked_and_drift(small_repo: Path) -> None:
+    (small_repo / "src" / "main.py").write_text("changed\n", encoding="utf-8", newline="\n")
+    (small_repo / "src" / "untracked.py").write_text("new\n", encoding="utf-8", newline="\n")
+
+    changed = changed_paths(small_repo)
+
+    assert {"src/main.py", "src/untracked.py"} <= changed
+
+
+def test_changed_paths_is_empty_on_a_clean_repository(small_repo: Path) -> None:
+    assert changed_paths(small_repo) == set()
