@@ -18,6 +18,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from sonda.cli import open as open_logic
 from sonda.cli.errors import CliError
 from sonda.cli.scan import run_scan
 from sonda.cli.verify import run_verify
@@ -183,3 +184,46 @@ def _freshness_summary(report: VerifyReport) -> str:
     return "Freshness: " + ", ".join(
         f"{freshness}: {counts[freshness]}" for freshness in _FRESHNESS_ORDER
     )
+
+
+@app.command(name="open")
+def open_command(
+    path: Annotated[
+        Path,
+        typer.Argument(help="Git repository to open.", show_default="current directory"),
+    ] = Path("."),
+    port: Annotated[
+        int,
+        typer.Option("--port", min=1, help="TCP port for the local server."),
+    ] = 7777,
+    no_browser: Annotated[
+        bool,
+        typer.Option("--no-browser", help="Do not open a browser when the server starts."),
+    ] = False,
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="One JSON object on stdout, then exit without serving."),
+    ] = False,
+    no_llm: Annotated[
+        bool,
+        typer.Option(
+            "--no-llm",
+            help=(
+                "Accepted for surface parity; no LLM module is wired in M1, "
+                "so open runs completely without it."
+            ),
+        ),
+    ] = False,
+) -> None:
+    """Scan if needed, then serve the map, the evidence and the UI on 127.0.0.1."""
+    try:
+        plan = open_logic.prepare_open(path, port=port)
+    except (CliError, GitError, OSError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(1) from error
+    if json_output:
+        typer.echo(plan.model_dump_json())
+        return
+    console = Console()
+    console.print(f"Sonda radar at {plan.url} (Ctrl+C to stop)")
+    raise typer.Exit(open_logic.serve(path, port=port, open_browser=not no_browser))
