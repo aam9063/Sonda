@@ -121,7 +121,8 @@ layers = [
   "sonda.cli | sonda.api | sonda.mcp",
   "sonda.missions | sonda.report",
   "sonda.impact | sonda.trace | sonda.verify | sonda.llm | sonda.sandbox",
-  "sonda.scan | sonda.history | sonda.graph | sonda.ledger | sonda.gitio | sonda.models",
+  "sonda.scan | sonda.history | sonda.graph | sonda.ledger | sonda.gitio",
+  "sonda.models",
 ]
 
 [[tool.importlinter.contracts]]
