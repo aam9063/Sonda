@@ -60,15 +60,25 @@ class VerifyReport(BaseModel):
         ``changed_paths`` are repository-root-relative paths of the files a CI
         run touched. Drift in files the run did not touch must not fail CI.
         """
-        changed = {Path(path).as_posix() for path in changed_paths}
+        changed = {_normalize(path) for path in changed_paths}
         return any(
             claim.freshness in ("stale", "missing")
             and any(
-                anchor.outcome != "unchanged" and Path(anchor.path).as_posix() in changed
+                anchor.outcome != "unchanged" and _normalize(anchor.path) in changed
                 for anchor in claim.anchors
             )
             for claim in self.claims
         )
+
+
+def _normalize(path: str) -> str:
+    """Normalize a repository path to forward slashes on every platform.
+
+    ``Path.as_posix`` converts only the native separator, so a posix caller
+    passing a Windows style path keeps its backslashes and would silently miss
+    the anchor it means to match.
+    """
+    return Path(path).as_posix().replace("\\", "/")
 
 
 def verify_ledger(repo_root: Path, ledger: Ledger) -> VerifyReport:
