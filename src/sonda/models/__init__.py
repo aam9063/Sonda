@@ -80,6 +80,9 @@ def hash_lines(text: str, start_line: int, end_line: int) -> str:
     end at EOF. Raises ``ValueError`` when the range does not exist in ``text``.
     """
     lines = text.split("\n")
+    if not text:
+        message = "cannot hash lines of an empty text"
+        raise ValueError(message)
     if start_line < 1 or end_line < start_line or end_line > len(lines):
         message = f"invalid line range {start_line}-{end_line} for text with {len(lines)} line(s)"
         raise ValueError(message)

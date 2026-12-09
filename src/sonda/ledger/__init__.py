@@ -19,6 +19,8 @@ from pathlib import Path
 from types import TracebackType
 from typing import Self
 
+from pydantic import ValidationError
+
 from sonda.models import Anchor, Claim, CoverageLimit, Run
 
 __all__ = ["Ledger", "LedgerViolationError", "reject_absence_statement"]
@@ -179,7 +181,10 @@ class Ledger:
                         (claim.id, run_id),
                     )
         except sqlite3.IntegrityError as error:
-            raise LedgerViolationError(f"claim {claim.id!r} already exists") from error
+            if "UNIQUE" in str(error) or "PRIMARY KEY" in str(error):
+                raise LedgerViolationError(f"claim {claim.id!r} already exists") from error
+            message = f"claim {claim.id!r} could not be stored: {error}"
+            raise LedgerViolationError(message) from error
 
     def get_claim(self, claim_id: str) -> Claim | None:
         row = (
@@ -208,18 +213,26 @@ class Ledger:
                 (claim_id,),
             )
         ]
-        return Claim(
-            id=row[0],
-            kind=row[1],
-            statement=row[2],
-            tag=row[3],
-            basis=row[4],
-            freshness=row[5],
-            created_at=datetime.fromisoformat(row[6]),
-            verified_at=datetime.fromisoformat(row[7]) if row[7] else None,
-            anchors=anchors,
-            run_ids=run_ids,
-        )
+        record: dict[str, object] = {
+            "id": row[0],
+            "kind": row[1],
+            "statement": row[2],
+            "tag": row[3],
+            "basis": row[4],
+            "freshness": row[5],
+            "created_at": row[6],
+            "verified_at": row[7],
+            "anchors": [anchor.model_dump(mode="json") for anchor in anchors],
+            "run_ids": run_ids,
+        }
+        try:
+            claim = Claim.model_validate(record)
+            self._check_basis(claim)
+            self._check_evidence(claim)
+        except (ValidationError, LedgerViolationError) as error:
+            message = f"claim {claim_id!r} is corrupt in this ledger: {error}"
+            raise LedgerViolationError(message) from error
+        return claim
 
     def list_claims(self) -> list[Claim]:
         claim_ids = [
@@ -291,8 +304,11 @@ class Ledger:
             raise LedgerViolationError(message)
         prefix = matching[0]
         reference = claim.basis[len(prefix) :]
-        if not reference:
-            message = f"invalid basis {claim.basis!r}: {prefix[:-1]} id must not be empty"
+        if not reference.strip() or reference != reference.strip():
+            message = (
+                f"invalid basis {claim.basis!r}: {prefix[:-1]} id must not be empty or padded "
+                "with whitespace"
+            )
             raise LedgerViolationError(message)
         if prefix == "command:" and not self._run_exists(reference):
             message = f"invalid basis {claim.basis!r}: command references unknown run {reference!r}"
