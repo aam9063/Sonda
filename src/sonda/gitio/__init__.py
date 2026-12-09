@@ -9,9 +9,20 @@ stderr; callers never see return codes.
 from __future__ import annotations
 
 import subprocess
+from datetime import datetime
 from pathlib import Path
 
-__all__ = ["GitError", "head_commit", "is_git_repository", "ls_files"]
+from pydantic import BaseModel, Field
+
+__all__ = [
+    "CommitStat",
+    "FileStat",
+    "GitError",
+    "head_commit",
+    "is_git_repository",
+    "log_numstat",
+    "ls_files",
+]
 
 
 class GitError(RuntimeError):
@@ -56,3 +67,97 @@ def ls_files(repo: Path) -> list[str]:
     """Return tracked paths, repository-relative with forward slashes, sorted."""
     output = _run_git(repo, "ls-files", "-z")
     return sorted(entry for entry in output.split("\x00") if entry)
+
+
+class FileStat(BaseModel):
+    """One file touched by a commit, exactly as ``git log --numstat`` reported it."""
+
+    path: str
+    added: int
+    deleted: int
+    binary: bool
+
+
+class CommitStat(BaseModel):
+    """One commit with its per-file line counts, in the order git reported them."""
+
+    commit: str
+    author: str
+    author_email: str
+    committed_at: datetime
+    files: list[FileStat] = Field(default_factory=list[FileStat])
+
+
+_LOG_RECORD_SEPARATOR = "\x1e"
+_LOG_FIELD_SEPARATOR = "\x1f"
+_LOG_FORMAT = (
+    # The record separator opens every record, so a split on it yields one chunk per commit.
+    "%x1e%x1f%H%x1f%an%x1f%ae%x1f%cI%x1f%P"
+)
+
+
+def log_numstat(repo: Path, since_days: int) -> list[CommitStat]:
+    """Return the commit log with added/deleted lines per file, newest commit first.
+
+    Git's ``--since`` is an approximate expression whose boundary moves with
+    the time of day, so the query asks for one extra day and callers filter
+    ``committed_at`` exactly in Python. An empty repository returns ``[]``;
+    merge commits are skipped and binary files carry ``binary=True`` with zero
+    counts.
+    """
+    if not is_git_repository(repo):
+        raise GitError(f"not a git repository: {repo}")
+    try:
+        _run_git(repo, "rev-parse", "--verify", "--quiet", "HEAD")
+    except GitError:
+        return []
+    output = _run_git(
+        repo,
+        "-c",
+        "core.quotepath=false",
+        "log",
+        "--numstat",
+        "--no-renames",
+        f"--since={since_days + 1} days ago",
+        f"--format={_LOG_FORMAT}",
+    )
+    commits: list[CommitStat] = []
+    for record in output.split(_LOG_RECORD_SEPARATOR):
+        lines = record.splitlines()
+        fields = lines[0].split(_LOG_FIELD_SEPARATOR) if lines else []
+        if len(fields) != 6 or not fields[1]:
+            continue
+        _, commit_id, author, author_email, committed_at_raw, parents = fields
+        if len(parents.split()) > 1:
+            continue
+        commits.append(
+            CommitStat(
+                commit=commit_id,
+                author=author,
+                author_email=author_email,
+                committed_at=datetime.fromisoformat(committed_at_raw),
+                files=_parse_numstat(lines[1:]),
+            )
+        )
+    return commits
+
+
+def _parse_numstat(lines: list[str]) -> list[FileStat]:
+    files: list[FileStat] = []
+    for line in lines:
+        if not line.strip():
+            continue
+        columns = line.split("\t", 2)
+        if len(columns) != 3:
+            continue
+        added_raw, deleted_raw, path = columns
+        binary = added_raw == "-" or deleted_raw == "-"
+        files.append(
+            FileStat(
+                path=path,
+                added=0 if binary else int(added_raw),
+                deleted=0 if binary else int(deleted_raw),
+                binary=binary,
+            )
+        )
+    return files
