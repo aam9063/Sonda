@@ -38,8 +38,8 @@ def run_verify(
     ``base_ref`` is the git ref the CI gate compares the worktree against;
     the three-dot ``<base>...HEAD`` form is deliberately not used.
     ``use_llm`` is accepted for surface parity and does nothing in M1: no LLM
-    module is wired yet. Raises :class:`CliError` when there is no ledger or
-    ``repo`` is not a git repository.
+    module is wired yet. Raises :class:`CliError` when there is no ledger,
+    ``repo`` is not a git repository, or ``base_ref`` cannot be resolved.
     """
     root = repo.resolve()
     ledger_path = root / ".sonda" / "ledger.sqlite3"
@@ -49,5 +49,11 @@ def run_verify(
         raise CliError(f"not a git repository: {repo}")
     with Ledger(ledger_path) as ledger:
         report = verify_ledger(root, ledger)
-    should_fail = report.should_fail_ci(gitio.changed_paths(root, base_ref)) if ci else None
+    should_fail: bool | None = None
+    if ci:
+        try:
+            changed = gitio.changed_paths(root, base_ref)
+        except gitio.GitError as error:
+            raise CliError(f"cannot compare against {base_ref!r}: {error}") from error
+        should_fail = report.should_fail_ci(changed)
     return VerifyOutcome(report=report, should_fail_ci=should_fail)

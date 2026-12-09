@@ -81,7 +81,7 @@ un prefijo. `command:` exige un `Run` registrado. `rule:` exige un `rule_id` no 
 | T7 | S1 | worker (history + graph) | feat/m1-history-graph | `history`: churn, co-change and current owners from `git log --numstat` |
 | T8 | S1 | worker (history + graph) | feat/m1-history-graph | `graph`: nodes, edges, ring assignment, risk score, `map.json` |
 | T9 | S9 | worker (cli) | feat/m1-cli | `sonda scan` and `sonda verify` with Rich output and `--json` |
-| T10 | S2 | inline | pending | fixture-shop expectations for template traps and the stale mutation test |
+| T10 | S2 | inline | feat/m1-cli | fixture-shop expectations for template traps and the stale mutation test |
 
 ## Log
 
@@ -243,3 +243,20 @@ the only alternatives.
 Decision: `gitio.changed_paths(repo, base_ref)` is now public, with its own tests, and the CLI calls
 it. That keeps one module owning git, keeps `_run_git` private, and gives T10's gate the same typed
 question the command asks.
+
+### L9
+
+T10 closes M1's acceptance criteria with an end-to-end gate over `fixture-shop` built in-process:
+`tests/cli/test_stale_gate.py` scans, verifies, mutates exactly one anchored file and asserts that
+the `stale` claims are exactly the ones anchored to that file, that no anchored claim stays `fresh`,
+and that the CI gate fails for drift inside the changed set and passes for drift committed out of
+view.
+
+Two follow-ups from the CLI review were fixed inside this candidate rather than left behind:
+`--no-llm` is proven to be a no-op by comparing two runs over a stable repository state (the earlier
+assertion compared a first run with a second and was measuring coverage-limit deduplication), and an
+unresolvable `--base-ref` now reads as a reported CLI error instead of a raw git failure.
+
+M1 is complete: scan, rules, ledger, verify, history, graph and CLI, with I-1, I-2, I-3 and I-8
+pinned by tests and the stale gate proven end to end. M2 (the radar) stays blocked until Albert
+authorizes it, per BRIEF section 14.
