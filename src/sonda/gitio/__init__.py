@@ -18,6 +18,7 @@ __all__ = [
     "CommitStat",
     "FileStat",
     "GitError",
+    "changed_paths",
     "head_commit",
     "is_git_repository",
     "log_numstat",
@@ -61,6 +62,30 @@ def is_git_repository(repo: Path) -> bool:
 def head_commit(repo: Path) -> str:
     """Return the full SHA of the current HEAD commit."""
     return _run_git(repo, "rev-parse", "HEAD").strip()
+
+
+def changed_paths(repo: Path, base_ref: str = "HEAD") -> set[str]:
+    """Repository-relative paths with worktree changes or drift from ``base_ref``.
+
+    The union of ``git status --porcelain`` (tracked modifications and untracked
+    files) and ``git diff --name-only <base_ref>``. Renames contribute the new
+    path, so a caller matching anchors by path never sees the old one.
+    """
+    status = _run_git(repo, "-c", "core.quotepath=false", "status", "--porcelain", "-z")
+    diff = _run_git(repo, "-c", "core.quotepath=false", "diff", "--name-only", "-z", base_ref)
+    changed: set[str] = set()
+    entries = status.split("\x00")
+    index = 0
+    while index < len(entries):
+        entry = entries[index]
+        index += 1
+        if len(entry) < 4:
+            continue
+        changed.add(entry[3:])
+        if entry[0] in {"R", "C"}:
+            index += 1
+    changed.update(path for path in diff.split("\x00") if path)
+    return changed
 
 
 def ls_files(repo: Path) -> list[str]:

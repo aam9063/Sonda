@@ -80,8 +80,8 @@ un prefijo. `command:` exige un `Run` registrado. `rule:` exige un `rule_id` no 
 | T6 | S1 S10 | worker (typescript rules) | e60e428 | `scan.rules` for Angular routes, components and injectable services |
 | T7 | S1 | worker (history + graph) | feat/m1-history-graph | `history`: churn, co-change and current owners from `git log --numstat` |
 | T8 | S1 | worker (history + graph) | feat/m1-history-graph | `graph`: nodes, edges, ring assignment, risk score, `map.json` |
-| T9 | S9 | inline | pending | `sonda scan` and `sonda verify` with Rich output and `--json` |
-| T10 | S2 | inline | pending | fixture-shop expectations for template traps and the stale mutation test |
+| T9 | S9 | worker (cli) | feat/m1-cli | `sonda scan` and `sonda verify` with Rich output and `--json` |
+| T10 | S2 | inline | feat/m1-cli | fixture-shop expectations for template traps and the stale mutation test |
 
 ## Log
 
@@ -231,3 +231,47 @@ Fixed on top, each with evidence:
   PEP 758 form, which the native reviewer already rejected once as a BLOCKER and which reads like
   Python 2 to a human. The formatter now targets `py313`, so the parentheses stay; the project
   still requires Python 3.14.
+
+### L8
+
+T9 delegated to a bounded worker. It stopped on a real architectural gap instead of working around
+it, which is the behavior I want: `sonda verify --ci` needs `git status` and `git diff`, every
+subprocess belongs to `sonda.gitio`, and `gitio` had no public runner for those two queries. Reusing
+the private `_run_git` from the CLI failed pyright strict, and the escape hatches AGENTS.md bans were
+the only alternatives.
+
+Decision: `gitio.changed_paths(repo, base_ref)` is now public, with its own tests, and the CLI calls
+it. That keeps one module owning git, keeps `_run_git` private, and gives T10's gate the same typed
+question the command asks.
+
+### L9
+
+T10 closes M1's acceptance criteria with an end-to-end gate over `fixture-shop` built in-process:
+`tests/cli/test_stale_gate.py` scans, verifies, mutates exactly one anchored file and asserts that
+the `stale` claims are exactly the ones anchored to that file, that no anchored claim stays `fresh`,
+and that the CI gate fails for drift inside the changed set and passes for drift committed out of
+view.
+
+Two follow-ups from the CLI review were fixed inside this candidate rather than left behind:
+`--no-llm` is proven to be a no-op by comparing two runs over a stable repository state (the earlier
+assertion compared a first run with a second and was measuring coverage-limit deduplication), and an
+unresolvable `--base-ref` now reads as a reported CLI error instead of a raw git failure.
+
+M1 is complete: scan, rules, ledger, verify, history, graph and CLI, with I-1, I-2, I-3 and I-8
+pinned by tests and the stale gate proven end to end. M2 (the radar) stays blocked until Albert
+authorizes it, per BRIEF section 14.
+
+### L10
+
+The unreproducible failure L5 recorded is now explained and fixed. It was hypothesis'
+`DeadlineExceeded`: the default 200 ms per-example deadline measures disk latency in property tests
+that write real files, and under load a first example took 572 ms. It reproduced in a full
+`scripts/check.sh` run after the CLI slice, which is the load the earlier isolated runs did not
+have. `tests/conftest.py` now registers a `sonda` profile with `deadline=None` and loads it, so the
+properties assert invariants instead of timings. Two consecutive full runs are green.
+
+The CLI slice also produced two platform-only failures that are worth remembering, because both
+were test defects and neither was visible on Windows: Rich wraps paths and the help panel at 80
+columns, so an assertion on a whole file name fails on a narrow terminal, and the stale-gate test
+appended drift at the end of the file, outside the anchored range. The console width is now pinned
+in the CLI tests, and the gate mutates the first line of every anchor that points at the file.
