@@ -1,0 +1,136 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sonda"
+version = "0.1.0.dev0"
+description = "Local-first evidence radar for unfamiliar repositories"
+readme = "README.md"
+requires-python = ">=3.14"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Albert", email = "albert9063@gmail.com" }]
+keywords = ["evidence", "static-analysis", "investigation", "radar"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3.14",
+  "Typing :: Typed",
+]
+dependencies = [
+  "tree-sitter>=0.27",
+  "tree-sitter-python>=0.25",
+  "tree-sitter-typescript>=0.23",
+  "networkx>=3.5",
+  "pydantic>=2.12",
+  "fastapi>=0.120",
+  "httpx>=0.28",
+  "mcp>=1.20",
+  "typer>=0.20",
+  "rich>=14.0",
+]
+
+[dependency-groups]
+dev = [
+  "hypothesis>=6.140",
+  "import-linter>=2.7",
+  "pyright>=1.1.400",
+  "pytest>=8.4",
+  "pyyaml>=6.0.4",
+  "ruff>=0.14",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sonda"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/sonda", "README.md", "LICENSE"]
+
+[tool.uv]
+package = true
+link-mode = "copy"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["src", "tests", "scripts"]
+extend-exclude = ["testdata/fixture-shop/repo", "bench/*/repo"]
+
+[tool.ruff.lint]
+select = [
+  "E",
+  "W",
+  "F",
+  "I",
+  "N",
+  "UP",
+  "B",
+  "S",
+  "T20",
+  "BLE",
+  "ANN",
+  "PGH",
+  "RUF",
+]
+ignore = [
+  # Formatter compatibility: docstring layout is owned by ruff format.
+  "W191",
+  "RUF001",
+  "RUF002",
+  "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"src/sonda/cli/**" = ["T20"]
+"tests/**" = ["ANN", "S101"]
+"scripts/**" = ["T20", "S603", "S607"]
+
+[tool.ruff.format]
+quote-style = "double"
+line-ending = "lf"
+exclude = ["*.md"]
+
+[tool.pyright]
+include = ["src", "tests", "scripts"]
+exclude = ["testdata/fixture-shop/repo", "bench"]
+pythonVersion = "3.14"
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
+reportMissingTypeStubs = true
+strictListInference = true
+strictDictionaryInference = true
+strictSetInference = true
+reportUnnecessaryTypeIgnoreComment = true
+reportDeprecated = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+
+[tool.importlinter]
+root_packages = ["sonda"]
+include_external_packages = false
+
+[[tool.importlinter.contracts]]
+name = "Layered architecture"
+type = "layers"
+layers = [
+  "sonda.cli | sonda.api | sonda.mcp",
+  "sonda.missions | sonda.report",
+  "sonda.impact | sonda.trace | sonda.verify | sonda.llm | sonda.sandbox",
+  "sonda.scan | sonda.history | sonda.graph | sonda.ledger | sonda.gitio | sonda.models",
+]
+
+[[tool.importlinter.contracts]]
+name = "Interfaces are independent of each other"
+type = "independence"
+modules = ["sonda.cli", "sonda.api", "sonda.mcp"]
+
+[[tool.importlinter.contracts]]
+name = "LLM output reaches the ledger only through orchestration"
+type = "forbidden"
+source_modules = ["sonda.llm"]
+forbidden_modules = ["sonda.ledger"]
