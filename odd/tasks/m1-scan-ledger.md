@@ -78,8 +78,8 @@ un prefijo. `command:` exige un `Run` registrado. `rule:` exige un `rule_id` no 
 | T4 | S1 | inline | 25a847c + e9f8f61 | `scan`: git ls-files, stack detection from manifests, tree-sitter parse, generated-code split |
 | T5 | S1 S10 | worker (python rules) | e60e428 | `scan.rules` for FastAPI, Flask, Django, CLI entry points and test locations |
 | T6 | S1 S10 | worker (typescript rules) | e60e428 | `scan.rules` for Angular routes, components and injectable services |
-| T7 | S1 | inline | pending | `history`: churn, co-change and current owners from `git log --numstat` |
-| T8 | S1 | inline | pending | `graph`: nodes, edges, ring assignment, risk score, `map.json` |
+| T7 | S1 | worker (history + graph) | feat/m1-history-graph | `history`: churn, co-change and current owners from `git log --numstat` |
+| T8 | S1 | worker (history + graph) | feat/m1-history-graph | `graph`: nodes, edges, ring assignment, risk score, `map.json` |
 | T9 | S9 | inline | pending | `sonda scan` and `sonda verify` with Rich output and `--json` |
 | T10 | S2 | inline | pending | fixture-shop expectations for template traps and the stale mutation test |
 
@@ -203,3 +203,31 @@ Their honesty guards matter more than their hits: a route path built from a vari
 reached only through Angular DI, an unexported function and a spec without hooks all produce no
 claim, per BRIEF section 11. Rules never record coverage limits; that stays with whoever owns the
 ledger (I-8). The registry `sonda.scan.rules.find_claims` picks the stacks from the scan result.
+
+### L7
+
+T7 and T8 were delegated together to one worker because the graph consumes the history signals.
+The worker hung in its own validation and was cancelled after 25 minutes; the parent diagnosed and
+finished the unit.
+
+What the hang was: `_import_distances` walked ring propagation with a `while frontier` loop that
+tested `distances[neighbour] == 4` where 4 is also the default value, so a cycle between ring-4
+nodes requeued them forever. Found with `pytest -o faulthandler_timeout=25`, which printed the
+exact line, and fixed with an explicit `assigned` set and a ring cap. Lesson for later units: a
+default value that doubles as "unassigned" is a defect waiting for a cycle.
+
+Fixed on top, each with evidence:
+
+- `git log --since=400.days` is an approximate git date expression, not "400 days ago": the window
+  boundary moved with the time of day and dropped a commit dated exactly 400 days back. The query
+  now asks for one extra day and the exact `committed_at` filter stays authoritative in Python.
+- `log_numstat` raised `GitError` on a repository without commits. Now a path that is not a
+  repository fails loudly and a repository with no commits returns an empty log.
+- One churn expectation forgot the deleted lines; the product rule is added plus deleted, and the
+  test now asserts it.
+- pyright reported 246 errors in the new test packages, all from untyped fixtures and parameters.
+  A bounded worker annotated them (and only them) to zero, without `type: ignore`, `cast` or `Any`.
+- `ruff format` with `target-version = "py314"` rewrites `except (A, B):` into the parenthesless
+  PEP 758 form, which the native reviewer already rejected once as a BLOCKER and which reads like
+  Python 2 to a human. The formatter now targets `py313`, so the parentheses stay; the project
+  still requires Python 3.14.
