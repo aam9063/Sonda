@@ -1,0 +1,104 @@
+# M1: escaneo determinista y libro de evidencia
+
+Feature document for milestone M1 of `BRIEF.md`. One task per work unit, each with its linked
+`S#`, its route and the commit that holds it. The `## Specs` below quote `BRIEF.md` verbatim;
+they are the acceptance contract, not a summary.
+
+## Specs
+
+### S1 Entregables (BRIEF.md, M1)
+
+`scan`, `scan.rules` (Python y TypeScript/Angular), `history`, `graph`, `ledger`, `verify`;
+`sonda scan` y `sonda verify` con salida Rich y `--json`.
+
+### S2 Aceptacion (BRIEF.md, M1)
+
+invariantes I-1, I-2, I-3 e I-8 con tests (incluido `hypothesis` para el re-hash);
+`fixture-shop` produce las puertas esperadas; mutar un fichero del fixture deja `stale`
+exactamente las afirmaciones ancladas a él.
+
+### S3 Metodologia (BRIEF.md, M1)
+
+sustancial, documento de feature `odd/tasks/m1-scan-ledger.md`. Un RED por regla pedida.
+RDD: alto en el ledger y `verify` (son el contrato de confianza de todo el producto): commit
+propio para las invariantes.
+
+### S4 I-1 (BRIEF.md 6.3)
+
+`tag == "confirmed"` exige `basis` de tipo `rule:` o `command:`. Un `llm:` nunca produce
+`confirmed`; el ledger lo rechaza al escribir
+
+### S5 I-2 (BRIEF.md 6.3)
+
+Toda afirmación tiene al menos un `Anchor` o un `Run` asociado
+
+### S6 I-3 (BRIEF.md 6.3)
+
+`verify` recalcula el hash en el HEAD actual: distinto pasa a `stale`, fichero ausente pasa a
+`missing`. Nunca vuelve a `fresh` sin re-ejecutar la regla o el comando que la originó
+
+### S7 I-8 (BRIEF.md 6.3)
+
+Una búsqueda vacía nunca se registra como prueba de ausencia: se registra como límite de
+cobertura
+
+### S8 Modelo de datos (BRIEF.md 6.2)
+
+`Anchor(path, start_line, end_line, content_sha256, commit)`, `Claim(id, kind, statement, tag,
+basis, anchors, freshness, created_at, verified_at)`, `Run(id, argv, cwd, exit_code,
+stdout_sha256, stdout_excerpt, duration_ms, started_at)`. `Claim.kind` es uno de `entry_point`,
+`edge`, `persistence`, `test_location`, `owner`, `risk`, `behavior`, `note`. `Claim.tag` es uno
+de `confirmed`, `inferred`, `unverified`. `Claim.basis` es `rule:<rule_id>` |
+`command:<run_id>` | `llm:<call_id>`. `freshness` es `fresh`, `stale` o `missing`.
+
+### S9 CLI (BRIEF.md 8.1)
+
+`sonda scan [PATH]` y `sonda verify [--ci]`. Todas las órdenes aceptan `--json` y `--no-llm`.
+Con `--no-llm` el mapa, la verificación, el impacto y el trazado funcionan completos.
+
+### S10 Puertas de entrada esperadas en fixture-shop
+
+Python: las rutas FastAPI de `app/api/users.py` (`GET /users/`, `POST /users/`), la ruta por
+decorador propio de `app/routes_custom.py` (`/legacy/ping`) y `GET /health` de `app/main.py`.
+TypeScript: la ruta Angular `users` y el servicio `UsersService`. Los tests viven en
+`tests/test_users.py`. El código generado (`app/generated/schema.py`) no es una puerta.
+
+### S11 Coherencia de bases
+
+Ninguna afirmación `confirmed` puede escribirse con `basis` vacío, `basis` desconocido o más de
+un prefijo. `command:` exige un `Run` registrado. `rule:` exige un `rule_id` no vacío.
+
+## Tasks
+
+| ID | Spec | Route | Commit | State |
+|---|---|---|---|---|
+| T1 | S8 | inline | pending | shared pydantic models for Anchor, Claim, Run |
+| T2 | S4 S5 S6 S7 S11 | worker, high risk, own commit | pending | SQLite ledger enforcing I-1, I-2, I-8 and recording freshness |
+| T3 | S6 | worker, high risk | pending | `verify` re-hashes anchors at HEAD, `--ci` exit code, hypothesis property for the re-hash |
+| T4 | S1 | inline | pending | `scan`: git ls-files, stack detection from manifests, tree-sitter parse, generated-code split |
+| T5 | S1 S10 | worker (python rules) | pending | `scan.rules` for FastAPI, Flask, Django, CLI entry points and test locations |
+| T6 | S1 S10 | worker (typescript rules) | pending | `scan.rules` for Angular routes, components and injectable services |
+| T7 | S1 | inline | pending | `history`: churn, co-change and current owners from `git log --numstat` |
+| T8 | S1 | inline | pending | `graph`: nodes, edges, ring assignment, risk score, `map.json` |
+| T9 | S9 | inline | pending | `sonda scan` and `sonda verify` with Rich output and `--json` |
+| T10 | S2 | inline | pending | fixture-shop expectations for template traps and the stale mutation test |
+
+## Log
+
+### L1
+
+Albert's original request, verbatim:
+
+> Vamos a empezar. Lee los md que tienes dentro. Antes de nada vas a subir main al repo remoto y como default branch, de ahi sacas dev e igual,
+>  para el remoto y ya podemos empezar a trabajar
+
+### L2
+
+M0 delivered as four chained PRs (#1 to #4) because the native reviewer rejects a candidate
+above roughly 1300 to 2700 diff lines with `lens_context_budget_exceeded`. Merged into `dev` on
+2026-12-09. `scripts/check.sh` green locally and in CI on the last two slices.
+
+### L3
+
+Albert authorizes M1, verbatim: `ok sigue`. Branch chain starts with `feat/m1-ledger` from
+`dev` at `f9f4b7b`.
