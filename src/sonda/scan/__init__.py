@@ -200,7 +200,9 @@ def _detect_stack_from_manifests(
 def _parses_as_python_project(path: Path) -> bool:
     try:
         tomllib.loads(read_text(path))
-    except OSError, UnicodeDecodeError, tomllib.TOMLDecodeError:
+    except OSError:
+        return False
+    except ValueError:
         return False
     return True
 
@@ -208,7 +210,9 @@ def _parses_as_python_project(path: Path) -> bool:
 def _package_dependencies(path: Path) -> dict[str, str]:
     try:
         manifest = _PackageManifest.model_validate_json(read_text(path))
-    except OSError, UnicodeDecodeError, ValueError:
+    except OSError:
+        return {}
+    except ValueError:
         return {}
     return manifest.dependencies | manifest.dev_dependencies
 
@@ -282,7 +286,9 @@ def _first_lines(path: Path, count: int = _MARKER_LINES) -> str:
     try:
         with path.open("r", encoding=_CAPTURE_ENCODING, newline="") as stream:
             return "".join(itertools.islice(stream, count))
-    except OSError, UnicodeDecodeError:
+    except OSError:
+        return ""
+    except ValueError:
         return ""
 
 

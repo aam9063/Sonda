@@ -71,7 +71,8 @@ def test_capture_hash_refuses_a_symlink_that_escapes_the_repository(
     link = small_repo / "link.txt"
     try:
         os.symlink(outside, link)
-    except OSError, NotImplementedError:
+    except OSError:
+        pytest.skip("this platform does not let the test create a symlink")
         pytest.skip("this platform does not let the test create a symlink")
 
     with pytest.raises(ValueError, match="escapes the repository root"):

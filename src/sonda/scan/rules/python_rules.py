@@ -83,7 +83,11 @@ def _file_claims(repo: Path, path: str, commit: str, now: datetime) -> list[Clai
     try:
         text = read_text(repo / path)
         tree = ast.parse(text)
-    except OSError, SyntaxError, UnicodeDecodeError, ValueError:
+    except OSError:
+        return []
+    except SyntaxError:
+        return []
+    except ValueError:
         return []
     routers, imports, has_urlpatterns = _module_names(tree)
     claims: list[Claim] = []
@@ -712,7 +716,9 @@ def _claim(
 ) -> Claim | None:
     try:
         digest = capture_hash(repo, path, start_line, end_line)
-    except OSError, ValueError, UnicodeDecodeError:
+    except OSError:
+        return None
+    except ValueError:
         return None
     identity = hashlib.sha256(f"{rule_id}:{path}:{start_line}:{statement}".encode()).hexdigest()[
         :16
