@@ -70,7 +70,7 @@ def _file_claims(
     return [
         *_route_claims(repo, scan, path, root, now),
         *_decorated_class_claims(repo, scan, path, root, now),
-        *_entry_claims(repo, scan, path, text, root, now),
+        *_entry_claims(repo, scan, path, root, now),
         *_test_location_claims(repo, scan, path, root, now),
     ]
 
@@ -136,7 +136,6 @@ def _entry_claims(
     repo: Path,
     scan: ScanResult,
     path: str,
-    text: str,
     root: tree_sitter.Node,
     now: datetime,
 ) -> list[Claim]:
@@ -150,7 +149,7 @@ def _entry_claims(
             if target is None:
                 continue
             body, name_node = target
-            trigger = _first_trigger(text[body.start_byte : body.end_byte])
+            trigger = _first_trigger(_node_text(body))
             if trigger is None:
                 continue
             start_line, end_line = _line_range(declaration)
