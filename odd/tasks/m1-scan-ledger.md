@@ -72,8 +72,8 @@ un prefijo. `command:` exige un `Run` registrado. `rule:` exige un `rule_id` no 
 
 | ID | Spec | Route | Commit | State |
 |---|---|---|---|---|
-| T1 | S8 | inline | pending | shared pydantic models for Anchor, Claim, Run |
-| T2 | S4 S5 S6 S7 S11 | worker, high risk, own commit | pending | SQLite ledger enforcing I-1, I-2, I-8 and recording freshness |
+| T1 | S8 | inline | 95db0a1 | shared pydantic models for Anchor, Claim, Run |
+| T2 | S4 S5 S6 S7 S11 | worker, high risk, own commit | 77b7f92 + read-integrity fix | SQLite ledger enforcing I-1, I-2, I-8 and recording freshness |
 | T3 | S6 | worker, high risk | pending | `verify` re-hashes anchors at HEAD, `--ci` exit code, hypothesis property for the re-hash |
 | T4 | S1 | inline | pending | `scan`: git ls-files, stack detection from manifests, tree-sitter parse, generated-code split |
 | T5 | S1 S10 | worker (python rules) | pending | `scan.rules` for FastAPI, Flask, Django, CLI entry points and test locations |
@@ -102,3 +102,43 @@ above roughly 1300 to 2700 diff lines with `lens_context_budget_exceeded`. Merge
 
 Albert authorizes M1, verbatim: `ok sigue`. Branch chain starts with `feat/m1-ledger` from
 `dev` at `f9f4b7b`.
+
+### L4
+
+Independent verifier run on T2 (`Risk: item 1`), read-only, adversarial. Findings and how they
+were resolved:
+
+- Read path had no invariant check: a row poisoned to `confirmed` with `llm:` basis came back
+  through `get_claim` and `export_jsonl` as valid evidence. **Fixed**: `get_claim` rehydrates
+  through `Claim.model_validate` and re-runs the basis and evidence checks, and turns either
+  failure into `LedgerViolationError` naming the claim. Pinned by
+  `tests/ledger/test_read_integrity.py`.
+- One corrupt row (for example `freshness = 'HOT'`) raised a raw pydantic error and lost the
+  whole book, breaking the "legible ledger.jsonl" deliverable. **Fixed** the same way: the error
+  is now a `LedgerViolationError` naming the offending claim, fail-closed by design: an evidence
+  file that cannot be trusted is not exported silently.
+- `rule:` with a whitespace-only or padded reference was accepted. **Fixed**: the reference must
+  be non-empty and must not differ from its stripped form.
+- Every `sqlite3.IntegrityError` in `add_claim` reported "already exists", masking a NOT NULL or
+  foreign-key failure. **Fixed**: only UNIQUE and PRIMARY KEY map to "already exists"; anything
+  else reports the real cause.
+- `hash_lines("", 1, 1)` returned the digest of the empty string. **Fixed**: an empty text has
+  no line 1 and raises `ValueError`.
+- I-8 heuristic is evadable and only applied to `kind == "note"`. **Kept as is, deliberately**:
+  a keyword guard cannot be made sound, and widening it to every kind blocks legitimate notes
+  ("GET /users/ returns 404 Not Found"). The structural guarantee is that `scan` records an
+  empty search through `add_coverage_limit`, never as a claim; the keyword guard is a second
+  line of defence for notes only. T4 and T5 must call `add_coverage_limit` by construction, and
+  T10 must pin that with the fixture.
+- Dangling run references after an external deletion are now fail-closed on read because
+  `get_claim` re-checks I-2.
+
+Constraints this hands to T3 (`verify`), from the same verification:
+
+1. Capture and verify must read file content with `newline=""`. Reading with universal newlines
+   strips `\r`, so every anchor in a CRLF checkout would be marked `stale` falsely. Verified
+   difference: `c8dba689...` with `newline=""` against `4fdbc441...` without.
+2. Line counting must match `hash_lines`, which splits on `\n` (a trailing newline yields a
+   phantom final empty line), not `splitlines()`.
+3. A hash computed from text re-encoded as UTF-8 will not match file bytes in another encoding
+   or with a BOM; `verify` compares against the same convention the capture used.
