@@ -1,0 +1,8 @@
+{
+  "app.title": "Sonda",
+  "app.tagline": "Radar of evidence for repositories you do not know yet",
+  "app.status": "M0 bootstrap: the engine arrives in M1 and the radar in M2",
+  "language.label": "Language",
+  "language.en": "English",
+  "language.es": "Spanish"
+}
