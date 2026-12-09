@@ -80,7 +80,7 @@ un prefijo. `command:` exige un `Run` registrado. `rule:` exige un `rule_id` no 
 | T6 | S1 S10 | worker (typescript rules) | e60e428 | `scan.rules` for Angular routes, components and injectable services |
 | T7 | S1 | worker (history + graph) | feat/m1-history-graph | `history`: churn, co-change and current owners from `git log --numstat` |
 | T8 | S1 | worker (history + graph) | feat/m1-history-graph | `graph`: nodes, edges, ring assignment, risk score, `map.json` |
-| T9 | S9 | inline | pending | `sonda scan` and `sonda verify` with Rich output and `--json` |
+| T9 | S9 | worker (cli) | feat/m1-cli | `sonda scan` and `sonda verify` with Rich output and `--json` |
 | T10 | S2 | inline | pending | fixture-shop expectations for template traps and the stale mutation test |
 
 ## Log
@@ -231,3 +231,15 @@ Fixed on top, each with evidence:
   PEP 758 form, which the native reviewer already rejected once as a BLOCKER and which reads like
   Python 2 to a human. The formatter now targets `py313`, so the parentheses stay; the project
   still requires Python 3.14.
+
+### L8
+
+T9 delegated to a bounded worker. It stopped on a real architectural gap instead of working around
+it, which is the behavior I want: `sonda verify --ci` needs `git status` and `git diff`, every
+subprocess belongs to `sonda.gitio`, and `gitio` had no public runner for those two queries. Reusing
+the private `_run_git` from the CLI failed pyright strict, and the escape hatches AGENTS.md bans were
+the only alternatives.
+
+Decision: `gitio.changed_paths(repo, base_ref)` is now public, with its own tests, and the CLI calls
+it. That keeps one module owning git, keeps `_run_git` private, and gives T10's gate the same typed
+question the command asks.

@@ -105,6 +105,7 @@ __all__ = [
     "Node",
     "Ring",
     "Run",
+    "ScanOutput",
     "hash_lines",
 ]
 
@@ -134,3 +135,22 @@ class Edge(BaseModel):
     kind: EdgeKind
     weight: float = 1.0
     claim_id: str = ""
+
+
+class ScanOutput(BaseModel):
+    """JSON payload of ``sonda scan --json``: one run, its counts and its artifacts.
+
+    ``artifacts`` are repository-relative posix paths under ``<repo>/.sonda/``;
+    ``claims_by_tag`` counts the claims the run found and ``coverage_limits``
+    the empty searches it recorded (I-8).
+    """
+
+    repo_root: str
+    head_commit: str
+    claims_by_tag: dict[ClaimTag, int]
+    coverage_limits: int
+    files: int
+    nodes: int
+    edges: int
+    parse_failures: int
+    artifacts: list[str]
