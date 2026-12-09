@@ -74,7 +74,7 @@ un prefijo. `command:` exige un `Run` registrado. `rule:` exige un `rule_id` no 
 |---|---|---|---|---|
 | T1 | S8 | inline | 95db0a1 | shared pydantic models for Anchor, Claim, Run |
 | T2 | S4 S5 S6 S7 S11 | worker, high risk, own commit | 77b7f92 + read-integrity fix | SQLite ledger enforcing I-1, I-2, I-8 and recording freshness |
-| T3 | S6 | worker, high risk | pending | `verify` re-hashes anchors at HEAD, `--ci` exit code, hypothesis property for the re-hash |
+| T3 | S6 S2 | worker, high risk, own commit | feat/m1-verify | `verify` re-hashes anchors at HEAD, `--ci` exit code, hypothesis property for the re-hash |
 | T4 | S1 | inline | pending | `scan`: git ls-files, stack detection from manifests, tree-sitter parse, generated-code split |
 | T5 | S1 S10 | worker (python rules) | pending | `scan.rules` for FastAPI, Flask, Django, CLI entry points and test locations |
 | T6 | S1 S10 | worker (typescript rules) | pending | `scan.rules` for Angular routes, components and injectable services |
@@ -142,3 +142,31 @@ Constraints this hands to T3 (`verify`), from the same verification:
    phantom final empty line), not `splitlines()`.
 3. A hash computed from text re-encoded as UTF-8 will not match file bytes in another encoding
    or with a BOM; `verify` compares against the same convention the capture used.
+
+### L5
+
+T3 (`sonda.verify`) implemented test-first by a bounded worker, then verified by an independent
+read-only verifier (`Risk: item 1`). Verdicts: I-3 monotonicity pass, read convention pass,
+determinism pass, persistence pass, flaky property test not reproduced (10 explicit hypothesis
+seeds plus 5 suite runs, all green).
+
+Applied from the verification:
+
+- `should_fail_ci` normalizes both sides with `Path(...).as_posix()` so a `./` prefixed path or a
+  Windows backslash path still matches a posix anchor.
+- The CI gate now requires the *drifted* anchor to be in the changed set, not merely any anchor
+  of a stale claim. A claim whose drift sits in an untouched file no longer fails an unrelated
+  CI run.
+- Six regression tests pinned from the verifier's probes: seeded `stale` with identical content
+  stays `stale`, a directory where the file should be is `missing`, invalid ranges are `missing`
+  with a reason, a lone `\r` file verifies under the capture convention, path normalization in
+  the gate, and a two-anchor claim failing only on its drifted anchor.
+
+Deferred, with the reason:
+
+- `verified_at` is never written by `verify`. Nothing in S6 needs it; the "last verified" display
+  arrives with the CLI and API in T9, and that is where a `mark_verified` write belongs, so the
+  trust contract is not widened without a consumer.
+- Capture convention handoff (L4 constraint 1) is now duplicated in `tests/verify/conftest.py`.
+  T4/T5 must compute `content_sha256` with the same read (`utf-8-sig`, `newline=""`); a shared
+  helper belongs to T4, when `scan` first captures an anchor.
