@@ -24,8 +24,9 @@ def fixture_repo(tmp_path: Path) -> Path:
 
 def run_json(arguments: list[str]) -> tuple[int, dict[str, Any]]:
     result = runner.invoke(app, arguments)
-    payload = json.loads(result.stdout) if result.stdout.strip() else {}
-    return result.exit_code, cast("dict[str, Any]", payload)
+    if not result.stdout.strip():
+        return result.exit_code, {}
+    return result.exit_code, cast("dict[str, Any]", json.loads(result.stdout))
 
 
 def claims_by_path(payload: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
