@@ -1,0 +1,36 @@
+# Public repositories used by the bench. Each entry is pinned to one commit so a
+# result stays reproducible, and each license was read from the repository before
+# it was added. Ground truth for a repository lives in bench/<name>/truth.yaml and
+# is written by hand with a source citation for every row.
+#
+# Licenses verified on 2026-12-09:
+#   full-stack-fastapi-template: MIT, https://github.com/fastapi/full-stack-fastapi-template/blob/master/LICENSE
+#   angular-realworld-example-app: MIT, LICENSE file in the repository (GitHub reports NOASSERTION)
+
+repos:
+  - name: full-stack-fastapi-template
+    url: https://github.com/fastapi/full-stack-fastapi-template
+    commit: a79cf1cd4c4b3884b24a9361844726736ae423fb
+    commit_date: "2026-12-05"
+    license: MIT
+    license_evidence: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/LICENSE
+    stacks:
+      - python
+      - typescript
+    why: >-
+      Python and TypeScript in one repository: FastAPI routers, SQLModel persistence,
+      a generated TypeScript client and Playwright tests. Best single case for mixed stacks.
+    truth: bench/full-stack-fastapi-template/truth.yaml
+
+  - name: angular-realworld-example-app
+    url: https://github.com/gothinkster/angular-realworld-example-app
+    commit: a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c
+    commit_date: "2026-11-20"
+    license: MIT
+    license_evidence: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/LICENSE
+    stacks:
+      - typescript
+    why: >-
+      Pure Angular: routes, injectable services and interceptors, the dynamic-dispatch
+      cases that must stay inferred instead of confirmed.
+    truth: bench/angular-realworld-example-app/truth.yaml
