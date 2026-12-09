@@ -29,6 +29,25 @@ def run_json(arguments: list[str]) -> tuple[int, dict[str, Any]]:
     return result.exit_code, cast("dict[str, Any]", json.loads(result.stdout))
 
 
+def _diagnosis(repo: Path, payload: dict[str, Any]) -> str:
+    """A failure message with the state that decides the gate."""
+    status = make_fixture.git(repo, "status", "--porcelain")
+    diff = make_fixture.git(repo, "diff", "--name-only", "HEAD")
+    freshness = {claim["claim_id"]: claim["freshness"] for claim in payload.get("claims", [])}
+    paths = sorted(
+        {
+            anchor["path"]
+            for claim in payload.get("claims", [])
+            for anchor in cast("list[dict[str, Any]]", claim["anchors"])
+        }
+    )
+    return (
+        f"should_fail_ci={payload.get('should_fail_ci')} "
+        f"freshness={freshness} anchor_paths={paths} "
+        f"git status={(status or '').strip()!r} git diff={(diff or '').strip()!r}"
+    )
+
+
 def drift_inside_anchor(repo: Path, report: dict[str, Any], path: str) -> None:
     """Change one line of every anchor that points at ``path``.
 
@@ -93,8 +112,8 @@ def test_the_ci_gate_fails_for_drift_in_a_changed_file(tmp_path: Path) -> None:
 
     code, payload = run_json(["verify", str(repo), "--ci", "--json"])
 
-    assert code == 1
-    assert payload["should_fail_ci"] is True
+    assert code == 1, _diagnosis(repo, payload)
+    assert payload["should_fail_ci"] is True, _diagnosis(repo, payload)
 
 
 def test_committed_drift_does_not_fail_an_unrelated_ci_run(tmp_path: Path) -> None:
@@ -107,10 +126,14 @@ def test_committed_drift_does_not_fail_an_unrelated_ci_run(tmp_path: Path) -> No
 
     code, payload = run_json(["verify", str(repo), "--ci", "--json"])
 
-    assert code == 0
-    assert payload["should_fail_ci"] is False
-    assert any(claim["freshness"] == "stale" for claim in payload["claims"])
-    assert any(claim["freshness"] == "fresh" for claim in payload["claims"])
+    assert code == 0, _diagnosis(repo, payload)
+    assert payload["should_fail_ci"] is False, _diagnosis(repo, payload)
+    assert any(claim["freshness"] == "stale" for claim in payload["claims"]), _diagnosis(
+        repo, payload
+    )
+    assert any(claim["freshness"] == "fresh" for claim in payload["claims"]), _diagnosis(
+        repo, payload
+    )
 
 
 def test_a_clean_repository_passes_the_ci_gate(tmp_path: Path) -> None:
