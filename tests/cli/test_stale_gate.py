@@ -107,8 +107,8 @@ def test_mutating_one_file_stales_exactly_the_claims_anchored_to_it(tmp_path: Pa
 def test_the_ci_gate_fails_for_drift_in_a_changed_file(tmp_path: Path) -> None:
     repo = fixture_repo(tmp_path)
     assert run_json(["scan", str(repo), "--json"])[0] == 0
-    target = repo / ANCHORED_FILE
-    target.write_text(target.read_text(encoding="utf-8") + "\n# drift\n", encoding="utf-8")
+    assert run_json(["verify", str(repo), "--json"])[0] == 0
+    drift_inside_anchor(repo, run_json(["verify", str(repo), "--json"])[1], ANCHORED_FILE)
 
     code, payload = run_json(["verify", str(repo), "--ci", "--json"])
 
@@ -119,8 +119,8 @@ def test_the_ci_gate_fails_for_drift_in_a_changed_file(tmp_path: Path) -> None:
 def test_committed_drift_does_not_fail_an_unrelated_ci_run(tmp_path: Path) -> None:
     repo = fixture_repo(tmp_path)
     assert run_json(["scan", str(repo), "--json"])[0] == 0
-    target = repo / ANCHORED_FILE
-    target.write_text(target.read_text(encoding="utf-8") + "\n# drift\n", encoding="utf-8")
+    assert run_json(["verify", str(repo), "--json"])[0] == 0
+    drift_inside_anchor(repo, run_json(["verify", str(repo), "--json"])[1], ANCHORED_FILE)
     make_fixture.git(repo, "add", "--all")
     make_fixture.git(repo, "commit", "--quiet", "--message", "drift", date="2026-03-01")
 
