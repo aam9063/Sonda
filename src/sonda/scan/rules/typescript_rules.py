@@ -53,7 +53,7 @@ def find_typescript_claims(repo: Path, scan: ScanResult, *, now: datetime) -> li
         try:
             text = read_text(Path(repo) / info.path)
         except OSError:
-            return []
+            continue
         except ValueError:
             continue
         root = _PARSER.parse(text.encode("utf-8")).root_node
