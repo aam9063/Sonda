@@ -60,3 +60,45 @@ jobs:
 
       - name: Run the Playwright end-to-end suite
         run: pnpm -C ui e2e
+
+  wheel-ui:
+    name: wheel carries the built UI
+    runs-on: ubuntu-latest
+    needs: checks
+    env:
+      NODE_VERSION: "24"
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.10"
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "11.4.0"
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: Install UI dependencies
+        run: pnpm -C ui install --frozen-lockfile
+
+      - name: Build the wheel (the hook builds the UI and bundles it)
+        run: uv build --wheel
+
+      - name: Assert the wheel carries the built UI
+        run: |
+          wheel="$(ls dist/*.whl)"
+          unzip -l "$wheel"
+          unzip -l "$wheel" | grep -q "sonda/api/static/index.html" || {
+            echo "FAIL: sonda/api/static/index.html is not inside the wheel" >&2
+            exit 1
+          }

@@ -53,7 +53,7 @@ Respetar `prefers-reduced-motion`.
 | T5 | S6 | worker (ui) | feat/m2-radar | accessible table view with keyboard navigation |
 | T6 | S1 | worker (ui) | feat/m2-radar | i18n ES/EN and light/dark mode |
 | T7 | S2 | worker (e2e) | feat/m2-radar | Playwright e2e on fixture-shop |
-| T8 | S1 | inline | pending | UI bundled into the wheel |
+| T8 | S1 | worker (packaging) | feat/m2-radar | UI bundled into the wheel |
 
 ## Log
 
@@ -163,3 +163,26 @@ so the end-to-end stack never depends on packaging.
 
 The CI job gained fixture build, Chromium install and the e2e run; those steps are mirrored from a
 locally verified sequence but have not yet executed on GitHub Actions.
+
+### L8
+
+T8 closes M2. A hatchling build hook forces `ui/dist` into the wheel at `sonda/api/static/`, which is
+the path `sonda.api` already resolves beside its module, and it runs `pnpm -C ui build` only when the
+build is missing or older than `ui/src`. Without pnpm it stays quiet when a build exists and otherwise
+fails naming the prerequisite. Editable installs never touch Node, pinned by a test, because
+`uv sync` is a developer loop and must not depend on the UI toolchain.
+
+Proof, not a unit test alone: `uv build --wheel` produces `sonda/api/static/index.html` plus its
+assets, and CI gained a `wheel-ui` job that lists the built wheel and fails when the UI is missing.
+Local evidence at the time of writing: 33 files in the wheel, `index.html` 428 bytes, and
+`unzip -p` showing the real `<!doctype html>` document.
+
+`hatch_build.py` is packaging glue at the repository root: it never ships inside the wheel, it is the
+only place allowed to call `pnpm`, and it is outside `scripts/check_arch.py`'s scope by construction
+because that check scans `src/sonda`. It is typed and ruff-checked but out of pyright's include list,
+since hatchling only exists in the build isolation environment; the CI wheel job is its real
+integration test.
+
+M2 is complete: API, `sonda open`, radar, evidence panel with re-verify, table view, themes, i18n,
+Playwright acceptance on `fixture-shop` and the UI inside the wheel. M3 (impact and flight trace)
+stays blocked until Albert authorizes it, per the pattern established in `BRIEF.md` 14.
