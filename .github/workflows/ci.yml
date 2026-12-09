@@ -51,3 +51,12 @@ jobs:
 
       - name: Run every check
         run: scripts/check.sh
+
+      - name: Build the fixture repository for the e2e suite
+        run: uv run python scripts/make_fixture.py
+
+      - name: Install the Playwright Chromium browser
+        run: pnpm -C ui exec playwright install --with-deps chromium
+
+      - name: Run the Playwright end-to-end suite
+        run: pnpm -C ui e2e

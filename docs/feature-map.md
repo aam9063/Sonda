@@ -55,8 +55,9 @@ mapped to code and to a reproduction path.
 - `sonda scan [PATH]` with `--json`, `--no-llm`, `--since-days`: scan into the ledger and the map.
 - `sonda verify [PATH]` with `--json`, `--ci`, `--base-ref`: re-hash the anchors, gate CI on drift in
   changed files.
-- `sonda open [PATH]` with `--port`, `--no-browser`, `--json`: scan when needed and serve the radar on
-  `127.0.0.1:7777`.
+- `sonda open [PATH]` with `--port`, `--no-browser`, `--json`, `--ui-dir`: scan when needed and serve the radar on
+  `127.0.0.1:7777`. `--ui-dir <path>` serves that directory as the UI instead of the packaged one; it must contain
+  `index.html` and never changes the loopback bind.
 - Code location: `src/sonda/cli/`.
 
 ## API

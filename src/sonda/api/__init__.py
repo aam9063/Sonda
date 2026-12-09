@@ -30,7 +30,7 @@ from sonda.scan import scan_repository
 from sonda.scan.rules import find_claims
 from sonda.verify import VerifyReport, verify_ledger
 
-__all__ = ["DEFAULT_HOST", "DEFAULT_PORT", "VerifyResponse", "create_app"]
+__all__ = ["DEFAULT_HOST", "DEFAULT_PORT", "VerifyResponse", "create_app", "resolve_static_dir"]
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 7777
@@ -69,11 +69,16 @@ class VerifyResponse(BaseModel):
     freshness_counts: dict[Freshness, int] = Field(default_factory=dict[Freshness, int])
 
 
-def create_app(repo: Path, *, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> FastAPI:
+def create_app(
+    repo: Path, *, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, ui_dir: Path | None = None
+) -> FastAPI:
     """Build the API application for ``repo`` on a loopback ``host`` and ``port``.
 
-    Raises ``ValueError`` when ``host`` is not a loopback address or ``repo``
-    is not a git repository; the local API never binds a non-loopback host.
+    ``ui_dir`` serves that directory as the UI instead of the packaged static
+    files, for development and the e2e suite. Raises ``ValueError`` when
+    ``host`` is not a loopback address, ``repo`` is not a git repository, or
+    ``ui_dir`` is set but has no ``index.html``; the local API never binds a
+    non-loopback host.
     """
     _require_loopback(host)
     root = Path(repo).resolve()
@@ -133,8 +138,9 @@ def create_app(repo: Path, *, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT
             freshness_counts={freshness: counts[freshness] for freshness in _FRESHNESS_ORDER},
         )
 
-    if _static_index().is_file():
-        app.mount("/", StaticFiles(directory=_static_index().parent, html=True), name="ui")
+    static_dir = resolve_static_dir(ui_dir)
+    if static_dir is not None:
+        app.mount("/", StaticFiles(directory=static_dir, html=True), name="ui")
     else:
 
         @app.get("/", include_in_schema=False, response_class=HTMLResponse)
@@ -142,6 +148,21 @@ def create_app(repo: Path, *, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT
             return HTMLResponse(_FALLBACK_PAGE)
 
     return app
+
+
+def resolve_static_dir(ui_dir: Path | None) -> Path | None:
+    """Return the directory served as the UI: the explicit one, else the packaged one.
+
+    An explicit ``ui_dir`` must contain ``index.html``; otherwise the API would
+    silently fall back to the placeholder page while a developer believes the
+    UI is being served.
+    """
+    if ui_dir is None:
+        return _STATIC_DIR if _static_index().is_file() else None
+    resolved = Path(ui_dir).resolve()
+    if not (resolved / "index.html").is_file():
+        raise ValueError(f"the UI directory {resolved.as_posix()} has no index.html")
+    return resolved
 
 
 def _require_loopback(host: str) -> None:

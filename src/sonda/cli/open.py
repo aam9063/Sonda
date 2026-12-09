@@ -16,7 +16,8 @@ from pathlib import Path
 import uvicorn
 from pydantic import BaseModel
 
-from sonda.api import DEFAULT_HOST, DEFAULT_PORT, create_app
+from sonda.api import DEFAULT_HOST, DEFAULT_PORT, create_app, resolve_static_dir
+from sonda.cli.errors import CliError
 from sonda.cli.scan import run_scan
 
 __all__ = ["OpenPlan", "build_server", "prepare_open", "serve"]
@@ -32,32 +33,38 @@ class OpenPlan(BaseModel):
     url: str
 
 
-def prepare_open(repo: Path, *, port: int = DEFAULT_PORT) -> OpenPlan:
+def prepare_open(repo: Path, *, port: int = DEFAULT_PORT, ui_dir: Path | None = None) -> OpenPlan:
     """Scan ``repo`` when its ledger or map is missing and return the serving plan.
 
     Raises :class:`sonda.cli.errors.CliError` when ``repo`` is not a git
-    repository, through the same scan logic ``sonda scan`` uses.
+    repository, through the same scan logic ``sonda scan`` uses, and when
+    ``ui_dir`` is set but has no ``index.html``.
     """
     root = Path(repo).resolve()
+    _require_ui_dir(ui_dir)
     _scan_when_needed(root)
     return OpenPlan(repo_root=root.as_posix(), url=_url(port))
 
 
-def build_server(repo: Path, *, port: int = DEFAULT_PORT) -> uvicorn.Server:
+def build_server(
+    repo: Path, *, port: int = DEFAULT_PORT, ui_dir: Path | None = None
+) -> uvicorn.Server:
     """Build the uvicorn server for ``repo`` on the loopback host."""
     root = Path(repo).resolve()
-    application = create_app(root, host=DEFAULT_HOST, port=port)
+    application = create_app(root, host=DEFAULT_HOST, port=port, ui_dir=ui_dir)
     config = uvicorn.Config(application, host=DEFAULT_HOST, port=port, log_level="info")
     return uvicorn.Server(config)
 
 
-def serve(repo: Path, *, port: int = DEFAULT_PORT, open_browser: bool = True) -> int:
+def serve(
+    repo: Path, *, port: int = DEFAULT_PORT, open_browser: bool = True, ui_dir: Path | None = None
+) -> int:
     """Serve the local API and UI until interrupted; returns the process exit code.
 
     Ctrl+C stops the server and the process exits 0.
     """
     url = _url(port)
-    server = build_server(repo, port=port)
+    server = build_server(repo, port=port, ui_dir=ui_dir)
     if open_browser:
         _open_browser_when_serving(server, url)
     try:
@@ -76,6 +83,13 @@ def _scan_when_needed(root: Path) -> None:
     map_path = root / ".sonda" / "map.json"
     if not ledger.is_file() or not map_path.is_file():
         run_scan(root)
+
+
+def _require_ui_dir(ui_dir: Path | None) -> None:
+    try:
+        resolve_static_dir(ui_dir)
+    except ValueError as error:
+        raise CliError(str(error)) from error
 
 
 def _open_browser_when_serving(server: uvicorn.Server, url: str) -> None:

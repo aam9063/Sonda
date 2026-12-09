@@ -52,7 +52,7 @@ Respetar `prefers-reduced-motion`.
 | T4 | S1 S2 | worker (ui) | feat/m2-radar | evidence panel with tag and anchor, and the re-verify action |
 | T5 | S6 | worker (ui) | feat/m2-radar | accessible table view with keyboard navigation |
 | T6 | S1 | worker (ui) | feat/m2-radar | i18n ES/EN and light/dark mode |
-| T7 | S2 | inline | pending | Playwright e2e on fixture-shop |
+| T7 | S2 | worker (e2e) | feat/m2-radar | Playwright e2e on fixture-shop |
 | T8 | S1 | inline | pending | UI bundled into the wheel |
 
 ## Log
@@ -138,3 +138,28 @@ Two decisions worth writing down:
 Known, accepted for M2: a stored light theme can flash dark for one frame because `index.html` has no
 inline theme script, and a failure of the all-claims request is silent (no halos). Both belong to the
 polish pass after T7 proves the flow end to end.
+
+### L7
+
+T7 delegated. Six Playwright tests now prove every clause of the milestone's acceptance line through
+the Feature Map selectors: rings and nodes, a node's claims with tag and anchor, re-verify reporting
+freshness, re-verify flipping a node to stale with its dashed halo after an anchored line changes,
+reduced motion removing the sweep while the nodes still render, and the table listing one row per
+node with selection opening the panel.
+
+Two real defects surfaced while making it repeatable, and both were worth the detour:
+
+- The end-to-end reset could not be "scan again": `run_scan` never resets the freshness of a claim id
+  it already knows, which is I-3 doing its job. The repeatable reset is the deterministic fixture
+  generator.
+- That generator could not rebuild over an existing fixture on Windows, because git writes its object
+  files read-only and `shutil.rmtree` refuses to delete them. This is the same `PermissionError` an
+  earlier slice recorded as a "stale lock": it was a defect, not a race. `build` now passes a
+  `onexc` handler that clears the read-only bit, and the generator runs twice in a row cleanly.
+
+Two smaller cleanups: `ui/index.html` declares an empty icon so Chromium stops logging a favicon 404,
+which let the spec drop its console-error filter, and `sonda open --ui-dir` serves a development build
+so the end-to-end stack never depends on packaging.
+
+The CI job gained fixture build, Chromium install and the e2e run; those steps are mirrored from a
+locally verified sequence but have not yet executed on GitHub Actions.
