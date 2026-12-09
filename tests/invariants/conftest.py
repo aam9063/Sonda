@@ -1,4 +1,4 @@
-"""Shared factories and fixtures for ledger tests."""
+"""Shared factories and fixtures for the invariant tests."""
 
 from __future__ import annotations
 
@@ -9,8 +9,31 @@ from pathlib import Path
 
 import pytest
 
+from scripts import make_fixture
 from sonda.ledger import Ledger
 from sonda.models import Anchor, Claim, ClaimKind, ClaimTag, Run
+
+REPO_FILES: dict[str, str] = {
+    "README.md": "# bind invariant repository\n",
+    "pyproject.toml": '[project]\nname = "bind"\nversion = "0.1.0"\n',
+    "app/main.py": "def main() -> None:\n    return None\n",
+}
+
+
+@pytest.fixture
+def git_repo(tmp_path: Path) -> Iterator[Path]:
+    """A minimal committed git repository for by-construction invariant checks."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    for relative, content in REPO_FILES.items():
+        target = repo / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8", newline="\n")
+    make_fixture.git(repo, "init", "--quiet", "--initial-branch=main")
+    make_fixture.git(repo, "add", "--all")
+    make_fixture.git(repo, "commit", "--quiet", "--message", "init", date="2026-01-01")
+    yield repo
+
 
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
 

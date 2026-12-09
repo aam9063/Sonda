@@ -30,6 +30,7 @@ dependencies = [
   "mcp>=1.20",
   "typer>=0.20",
   "rich>=14.0",
+  "uvicorn>=0.56.0",
 ]
 
 [project.scripts]
@@ -122,7 +123,8 @@ include_external_packages = false
 name = "Layered architecture"
 type = "layers"
 layers = [
-  "sonda.cli | sonda.api | sonda.mcp",
+  "sonda.cli | sonda.mcp",
+  "sonda.api",
   "sonda.missions | sonda.report",
   "sonda.impact | sonda.trace | sonda.verify | sonda.llm | sonda.sandbox",
   "sonda.scan | sonda.history | sonda.graph | sonda.ledger",
@@ -131,9 +133,9 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Interfaces are independent of each other"
+name = "Command and agent surfaces are independent of each other"
 type = "independence"
-modules = ["sonda.cli", "sonda.api", "sonda.mcp"]
+modules = ["sonda.cli", "sonda.mcp"]
 
 [[tool.importlinter.contracts]]
 name = "LLM output reaches the ledger only through orchestration"
