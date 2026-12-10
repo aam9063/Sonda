@@ -228,3 +228,41 @@ def test_the_created_worktree_stays_inside_the_repo(sandbox_repo: Path, tmp_path
     worktree = sandbox.create(mission_id="m-1", slug="add-user-phone")
 
     assert worktree.resolve().is_relative_to(sandbox_repo.resolve())
+
+
+def test_a_run_leaves_no_bytecode_that_could_mask_a_later_edit(
+    sandbox_repo: Path, tmp_path: Path
+) -> None:
+    sandbox = _sandbox(sandbox_repo, tmp_path)
+    worktree = sandbox.create(mission_id="m1", slug="add-user-phone")
+
+    sandbox.run(("pytest",))
+
+    assert list(worktree.rglob("__pycache__")) == []
+    assert list(worktree.rglob("*.pyc")) == []
+
+
+def test_a_second_run_sees_an_edit_made_in_the_same_second(
+    sandbox_repo: Path, tmp_path: Path
+) -> None:
+    sandbox = _sandbox(sandbox_repo, tmp_path)
+    worktree = sandbox.create(mission_id="m1", slug="add-user-phone")
+    (worktree / "tests" / "test_value.py").write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        "\n"
+        "sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))\n"
+        "\n"
+        "from pkg import VALUE  # noqa: E402\n"
+        "\n"
+        "\n"
+        "def test_value() -> None:\n"
+        "    assert VALUE == 1\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    assert sandbox.run(("pytest",)).exit_code == 0
+
+    (worktree / "src" / "pkg" / "__init__.py").write_text("VALUE = 2\n", encoding="utf-8")
+
+    assert sandbox.run(("pytest",)).exit_code != 0

@@ -14,6 +14,7 @@ the worktree on request. It never pushes, merges, or touches the main tree.
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import subprocess  # runs allowlisted commands of the target repo (AGENTS.md 5.1)
 import time
@@ -44,6 +45,13 @@ TIMEOUT_EXIT_CODE = 124
 """Exit code a run gets when the timeout killed it, like the coreutils `timeout`."""
 
 _EXCERPT_LIMIT = 2_000
+_NO_BYTECODE = {"PYTHONDONTWRITEBYTECODE": "1"}
+"""Environment every run inherits.
+
+A cached `.pyc` records its source mtime in whole seconds, so a source rewritten
+within the same second as the run that produced it is silently ignored and the
+suite passes against code it never loaded. A run must see the tree as it is.
+"""
 _REDACT_WINDOW = 16_000
 """How much stdout is scanned for secrets before the excerpt is taken.
 
@@ -258,6 +266,7 @@ class Sandbox:
             completed = subprocess.run(  # noqa: S603  # fixed argv, no shell (AGENTS.md 5.1)
                 argv,
                 cwd=self.worktree,
+                env={**os.environ, **_NO_BYTECODE},
                 check=False,
                 capture_output=True,
                 encoding="utf-8",
