@@ -479,10 +479,16 @@ def git(repo: Path, *args: str, date: str | None = None) -> str:
     return completed.stdout
 
 
+def _force_remove(function: object, path: str, error: object) -> None:
+    """Retry a failed removal after clearing the read-only bit git sets on objects."""
+    Path(path).chmod(0o700)
+    function(path)  # type: ignore[operator]  # shutil passes os.remove/os.rmdir here
+
+
 def build(target: Path) -> None:
     """Write every commit into `target` as a fresh repository."""
     if target.exists():
-        shutil.rmtree(target)
+        shutil.rmtree(target, onexc=_force_remove)
     target.mkdir(parents=True)
     git(target, "init", "--quiet", "--initial-branch=main")
     for commit in COMMITS:

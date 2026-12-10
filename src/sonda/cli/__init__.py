@@ -204,6 +204,13 @@ def open_command(
         bool,
         typer.Option("--json", help="One JSON object on stdout, then exit without serving."),
     ] = False,
+    ui_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--ui-dir",
+            help="Serve this directory as the radar UI instead of the packaged one.",
+        ),
+    ] = None,
     no_llm: Annotated[
         bool,
         typer.Option(
@@ -217,7 +224,7 @@ def open_command(
 ) -> None:
     """Scan if needed, then serve the map, the evidence and the UI on 127.0.0.1."""
     try:
-        plan = open_logic.prepare_open(path, port=port)
+        plan = open_logic.prepare_open(path, port=port, ui_dir=ui_dir)
     except (CliError, GitError, OSError) as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(1) from error
@@ -226,4 +233,4 @@ def open_command(
         return
     console = Console()
     console.print(f"Sonda radar at {plan.url} (Ctrl+C to stop)")
-    raise typer.Exit(open_logic.serve(path, port=port, open_browser=not no_browser))
+    raise typer.Exit(open_logic.serve(path, port=port, open_browser=not no_browser, ui_dir=ui_dir))

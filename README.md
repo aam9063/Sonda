@@ -29,6 +29,16 @@ uv run python scripts/make_fixture.py            # writes testdata/fixture-shop/
 uv run python scripts/make_fixture.py --check    # regenerates twice and compares commit ids
 ```
 
+### Distribution
+
+`uv build` produces a wheel with the compiled UI inside. The build hook in
+`hatch_build.py` runs `pnpm -C ui build` when `ui/dist` is missing or older
+than `ui/src`, then places `ui/dist` at `sonda/api/static/` inside the wheel,
+which is where the installed `sonda open` looks for it. Only building the UI
+needs Node 24 and pnpm: `uv sync` (editable install) never runs Node, and a
+machine without pnpm can still install and run Sonda when `ui/dist` already
+exists.
+
 ## Layout
 
 ```text

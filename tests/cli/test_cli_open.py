@@ -75,10 +75,10 @@ def test_open_of_a_non_repository_exits_1_with_stderr_only(tmp_path: Path) -> No
 def test_open_without_json_prints_the_url_and_serves(
     mini_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    calls: list[tuple[Path, int, bool]] = []
+    calls: list[tuple[Path, int, bool, Path | None]] = []
 
-    def fake_serve(repo: Path, *, port: int, open_browser: bool) -> int:
-        calls.append((repo, port, open_browser))
+    def fake_serve(repo: Path, *, port: int, open_browser: bool, ui_dir: Path | None) -> int:
+        calls.append((repo, port, open_browser, ui_dir))
         return 0
 
     monkeypatch.setattr(open_logic, "serve", fake_serve)
@@ -87,16 +87,16 @@ def test_open_without_json_prints_the_url_and_serves(
 
     assert result.exit_code == 0, result.output
     assert "http://127.0.0.1:7777/" in result.output
-    assert calls == [(mini_repo.resolve(), 7777, False)]
+    assert calls == [(mini_repo.resolve(), 7777, False, None)]
 
 
 def test_open_without_json_passes_the_browser_flag(
     mini_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    calls: list[tuple[Path, int, bool]] = []
+    calls: list[tuple[Path, int, bool, Path | None]] = []
 
-    def fake_serve(repo: Path, *, port: int, open_browser: bool) -> int:
-        calls.append((repo, port, open_browser))
+    def fake_serve(repo: Path, *, port: int, open_browser: bool, ui_dir: Path | None) -> int:
+        calls.append((repo, port, open_browser, ui_dir))
         return 0
 
     monkeypatch.setattr(open_logic, "serve", fake_serve)
@@ -104,4 +104,35 @@ def test_open_without_json_passes_the_browser_flag(
     result = runner.invoke(app, ["open", str(mini_repo)])
 
     assert result.exit_code == 0, result.output
-    assert calls == [(mini_repo.resolve(), 7777, True)]
+    assert calls == [(mini_repo.resolve(), 7777, True, None)]
+
+
+def test_open_without_json_passes_the_ui_dir_to_serve(
+    mini_repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ui_dir = tmp_path / "ui"
+    ui_dir.mkdir()
+    (ui_dir / "index.html").write_text("<!doctype html>", encoding="utf-8", newline="\n")
+    calls: list[tuple[Path, int, bool, Path | None]] = []
+
+    def fake_serve(repo: Path, *, port: int, open_browser: bool, ui_dir: Path | None) -> int:
+        calls.append((repo, port, open_browser, ui_dir))
+        return 0
+
+    monkeypatch.setattr(open_logic, "serve", fake_serve)
+
+    result = runner.invoke(app, ["open", str(mini_repo), "--no-browser", "--ui-dir", str(ui_dir)])
+
+    assert result.exit_code == 0, result.output
+    assert calls == [(mini_repo.resolve(), 7777, False, ui_dir)]
+
+
+def test_open_with_a_ui_dir_without_index_html_exits_1(mini_repo: Path, tmp_path: Path) -> None:
+    ui_dir = tmp_path / "ui"
+    ui_dir.mkdir()
+
+    result = runner.invoke(app, ["open", str(mini_repo), "--json", "--ui-dir", str(ui_dir)])
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert "index.html" in result.stderr

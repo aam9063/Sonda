@@ -1,0 +1,70 @@
+# Feature Map
+
+Where every feature lives and how to reach it, so a vague report ("the radar stutters") can be
+mapped to code and to a reproduction path.
+
+## Radar
+- What it is (user point of view): the concentric view of the repository, one node per file, coloured
+  and sized by what the engine knows about it.
+- Sub-features: rings 1 to 4, node semantics, sweep animation, legend.
+- How to reach it: `sonda open <repo>`, then the default Radar view.
+- Keyboard shortcuts: Tab reaches every node, Enter or Space selects, arrow keys move between nodes
+  of the same ring.
+- Selectors for programmatic control: `radar`, `radar-ring-1` to `radar-ring-4`, `radar-node` (plus
+  `data-node-id` and `radar-node-halo` on a stale node), `radar-legend`, `radar-sweep`,
+  `radar-empty`, `radar-error`.
+- Code location: `ui/src/features/radar/`.
+- Backend/API involved: `GET /api/map`.
+- Known pitfalls: size encodes import degree, not a complexity metric (the map payload has none);
+  tests do not orbit as satellites yet, because the node data carries no test signal; a stale halo
+  needs `/api/claims` freshness, which the shell supplies.
+
+## Evidence panel
+- What it is (user point of view): the claims behind the selected node, with their tag, freshness and
+  the exact lines they point at.
+- Sub-features: claim list, re-verify action, empty and error states.
+- How to reach it: select a node on the radar or in the table.
+- Keyboard shortcuts: Enter on a selected node; the re-verify button is a normal focusable button.
+- Selectors for programmatic control: `evidence-panel`, `evidence-claim`, `evidence-claim-tag`,
+  `evidence-claim-freshness`, `evidence-claim-anchor`, `evidence-reverify`, `evidence-outcome`,
+  `evidence-empty`, `evidence-no-selection`, `evidence-loading`, `evidence-error`.
+- Code location: `ui/src/features/evidence/`.
+- Backend/API involved: `GET /api/claims?node=`, `POST /api/verify`.
+- Known pitfalls: the outcome line is `aria-live`, so tests must read it after the request resolves;
+  a node with no claims is a neutral empty state, never an error.
+
+## Table view
+- What it is (user point of view): the accessible equivalent of the radar, one row per node.
+- Sub-features: view toggle, keyboard row navigation, selected-row highlight.
+- How to reach it: the view toggle in the header, or the `view-table` control.
+- Keyboard shortcuts: ArrowUp and ArrowDown move between rows, Enter or Space selects.
+- Selectors for programmatic control: `table-view`, `table-row`, `table-empty`, `table-view-toggle`,
+  `view-radar`, `view-table`.
+- Code location: `ui/src/features/table-view/`.
+- Backend/API involved: none of its own; the shell passes the map it fetched.
+- Known pitfalls: the table declares its own node type because features may not import each other.
+
+## Theme and language
+- What it is (user point of view): light or dark, Spanish or English.
+- Selectors for programmatic control: `theme-toggle`, `locale-en`, `locale-es`.
+- Code location: `ui/src/App.tsx`, `ui/src/i18n/`, `ui/src/index.css`.
+- Known pitfalls: the theme is applied in a mount effect, so a stored light theme can flash dark for
+  one frame; the parity test fails if a key exists in one locale only.
+
+## CLI
+- `sonda scan [PATH]` with `--json`, `--no-llm`, `--since-days`: scan into the ledger and the map.
+- `sonda verify [PATH]` with `--json`, `--ci`, `--base-ref`: re-hash the anchors, gate CI on drift in
+  changed files.
+- `sonda open [PATH]` with `--port`, `--no-browser`, `--json`, `--ui-dir`: scan when needed and serve the radar on
+  `127.0.0.1:7777`. `--ui-dir <path>` serves that directory as the UI instead of the packaged one; it must contain
+  `index.html` and never changes the loopback bind.
+- Code location: `src/sonda/cli/`.
+
+## API
+- `GET /api/map`, `GET /api/claims?node=`, `POST /api/verify`, bound to `127.0.0.1`.
+- Code location: `src/sonda/api/`.
+
+## Seed entries still pending
+
+Impact wave, flight trace, command bar, mission board, behaviour diff, first-day tour and the landing
+report arrive in M3, M4 and M5; each lands here with its selectors in the same PR that builds it.

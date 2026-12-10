@@ -49,8 +49,11 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/sonda"]
 
+[tool.hatch.build.hooks.custom]
+path = "hatch_build.py"
+
 [tool.hatch.build.targets.sdist]
-include = ["src/sonda", "README.md", "LICENSE"]
+include = ["src/sonda", "hatch_build.py", "README.md", "LICENSE"]
 
 [tool.uv]
 package = true
