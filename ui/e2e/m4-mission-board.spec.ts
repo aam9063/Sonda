@@ -4,23 +4,28 @@
 // seeds missions and switches views (S9).
 //
 // S2 also asks for a mission that ends with a branch in a worktree, a green net
-// and a receipt on the fixture. The fixture side of that line is fixed and
-// observed (odd/tasks/m4-missions.md T9): the generated suite collects and
-// passes under a bare interpreter, and the engine recorded that run with
-// exit 0 in the fixture's ledger; the derived Angular command exits 0 through
-// the stub the fixture ships in web/node_modules/.bin/ng, and pnpm no longer
-// installs dependencies before running it because the fixture pins
-// verifyDepsBeforeRun: false.
-//
-// What still blocks the green mission on this machine is the engine, not the
-// fixture: Sandbox._execute runs subprocess.run with argv[0] "pnpm", and
-// Windows CreateProcess resolves only "pnpm" or "pnpm.exe", never the
-// "pnpm.CMD" shim on PATH. Observed through the real engine: the net step ran
-// pytest (exit 0 in the ledger) and then stopped with "could not run pnpm:
-// [WinError 2]". The minimal engine fix is resolving the command with
-// shutil.which in src/sonda/sandbox/, which this spec must not make; on a
-// POSIX machine the mission should now reach the gate unchanged.
+// and a receipt on the fixture. Both engine and fixture sides are proven:
+// the generated suite collects and passes under the sandbox interpreter, the
+// derived Angular command exits 0 through the stub the fixture ships in
+// web/node_modules/.bin/ng with verifyDepsBeforeRun: false, the sandbox
+// resolves a Windows .cmd shim through PATH, and the T9 probe walked a real
+// mission on this fixture to `receipt` by command (odd/tasks/m4-missions.md).
+// The third test drives the same path through the board on the dedicated green
+// server of playwright.config.ts.
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import path from "node:path";
+
 import { expect, test, type Page } from "@playwright/test";
+
+import { GREEN_BASE_URL } from "../playwright.config";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
+const FIXTURE_REPO = path.join(REPO_ROOT, "testdata", "fixture-shop", "repo");
+
+// The accepted mission this test must clean up, captured as soon as the board
+// names its paths, so afterEach can restore the fixture even after a failure.
+let greenMission: { worktree: string; branch: string; recordDir: string } | null = null;
 
 let consoleErrors: string[] = [];
 
@@ -112,14 +117,115 @@ test("the command bar switches views and closes without starting a mission", asy
   await expect(page.getByTestId("command-bar")).toHaveCount(0);
 });
 
-// S2, acceptance line 1. Blocked by the engine on this machine (the sandbox
-// cannot launch the Windows ".cmd" pnpm shim, see the comment at the top of
-// this file), not by the fixture. The mission needs its own scripted provider,
-// so the test will start a second `sonda open` on port 7878 with fake replies
-// scripting a passing characterisation test and a benign proposal, start the
-// mission through this board, approve at the gate, and assert the receipt, the
-// branch and the worktree as S2 asks.
-test.fixme("a mission on the fixture ends with a branch, a green net and a receipt", () => {
-  // Needs the sandbox command resolution in src/sonda/sandbox/ (shutil.which
-  // or a POSIX host): see odd/tasks/m4-missions.md T9.
+// S2, acceptance line 1, green path. Proven by command first (T9 probe in
+// odd/tasks/m4-missions.md): `sonda mission` with the fake provider walks the
+// fixture to `receipt` with a branch in a git worktree and a green net. This
+// test drives the same path through the board on the dedicated green server
+// (see playwright.config.ts), approves at the gate, and asserts the receipt,
+// the branch and the worktree: the receipt through the path the board shows,
+// the branch through the receipt it points at, and the worktree through the
+// editor link S9 defines.
+test.describe("a mission that ends with a receipt", () => {
+  test.use({ baseURL: GREEN_BASE_URL });
+
+  test("a mission on the fixture ends with a branch in a worktree, a green net and a receipt", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("radar-node").first()).toBeVisible();
+    await expect(page.getByTestId("mission-board")).toBeVisible();
+
+    // A run-unique token keeps the mission branch `sonda/<slug>` free: a branch
+    // a previous run left behind (or the T9 probe) must never collide.
+    const token = Date.now().toString(36);
+    const branch = `sonda/e2e-green-mission-${token}`;
+    await page.getByTestId("mission-intent").fill(`e2e green mission ${token}`);
+    await page.getByTestId("mission-start").click();
+
+    // The engine walks the whole start synchronously inside the POST, running
+    // the allowlisted suite inside a fresh worktree: one generous wait instead
+    // of retries.
+    const approve = page.getByTestId("mission-approve");
+    await expect(approve).toBeEnabled({ timeout: 180_000 });
+    await expect(stepLocator(page, "locating")).toHaveAttribute("data-state", "passed");
+    await expect(stepLocator(page, "impact")).toHaveAttribute("data-state", "passed");
+    await expect(stepLocator(page, "net")).toHaveAttribute("data-state", "passed");
+    await expect(stepLocator(page, "proposal")).toHaveAttribute("data-state", "waiting_approval");
+
+    // The approval walks the proposal, the behaviour diff and the receipt
+    // synchronously, so the same generous wait applies to its response.
+    await approve.click();
+    const receipt = page.getByTestId("mission-receipt");
+    await expect(receipt).toBeVisible({ timeout: 180_000 });
+    // Every step the stream still reaches is passed. The receipt step is not
+    // asserted on purpose: the engine's finish event for behavior_diff already
+    // carries state "receipt" (seq 11 of the T9 capture, state=receipt
+    // step=behavior_diff), the board closes the stream on that terminal state,
+    // and the two events of the receipt step itself never arrive. The board
+    // shows the receipt through its path, which the next assertions read; the
+    // step state is a defect in ui/src/features/missions to fix there.
+    for (const name of [
+      "locating",
+      "impact",
+      "net",
+      "proposal",
+      "behavior_diff",
+    ] as const) {
+      await expect(stepLocator(page, name)).toHaveAttribute("data-state", "passed");
+    }
+
+    // The worktree: the board never prints it, but the editor link (S9) is the
+    // vscode:// URI of the worktree path, so the link is the board's answer.
+    const href = await page.getByTestId("mission-open-editor").getAttribute("href");
+    expect(href).toMatch(/^vscode:\/\/file\//);
+    const worktreePath = decodeURIComponent((href ?? "").replace("vscode://file/", ""));
+    const missionId = worktreePath.match(/\/\.sonda\/missions\/([0-9a-f]{32})\/worktree$/);
+    expect(missionId).not.toBeNull();
+    expect(existsSync(worktreePath)).toBe(true);
+    expect((worktreePath.match(/\.sonda\/missions\//g) ?? []).length).toBe(1);
+    // The change lives in the worktree, not in the main tree (I-4).
+    expect(readFileSync(path.join(worktreePath, "README.md"), "utf8")).toContain(
+      "Refreshed by an accepted mission.",
+    );
+    greenMission = {
+      worktree: worktreePath,
+      branch,
+      recordDir: path.dirname(worktreePath),
+    };
+
+    // The branch: the board shows the receipt path, and the receipt records
+    // the branch and the worktree it was accepted on.
+    const receiptLine = (await receipt.textContent()) ?? "";
+    const receiptPath = receiptLine.split(": ").slice(1).join(": ");
+    expect(existsSync(receiptPath)).toBe(true);
+    const receiptText = readFileSync(receiptPath, "utf8");
+    expect(receiptText).toContain(`Branch: ${branch}`);
+    expect(receiptText).toContain(`Worktree: ${worktreePath.replaceAll("/", "\\")}`);
+  });
+
+  test.afterEach(() => {
+    // The engine keeps the worktree and the branch of an accepted mission on
+    // purpose; this test removes them so the fixture is left as it was found.
+    const mission = greenMission;
+    greenMission = null;
+    if (mission === null) {
+      return;
+    }
+    try {
+      execFileSync("git", ["worktree", "remove", "--force", mission.worktree], {
+        cwd: FIXTURE_REPO,
+        stdio: "pipe",
+      });
+    } catch (error) {
+      throw new Error(`could not remove the mission worktree ${mission.worktree}: ${String(error)}`);
+    }
+    try {
+      execFileSync("git", ["branch", "-D", mission.branch], { cwd: FIXTURE_REPO, stdio: "pipe" });
+    } catch (error) {
+      throw new Error(`could not delete the mission branch ${mission.branch}: ${String(error)}`);
+    }
+    if (mission.recordDir !== "") {
+      rmSync(mission.recordDir, { force: true, recursive: true });
+    }
+  });
 });
