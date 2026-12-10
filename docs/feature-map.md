@@ -116,6 +116,10 @@ mapped to code and to a reproduction path.
   engine keeps the `sonda/<slug>` branch after removing the worktree, so a repeat run needs a fresh intent (the e2e
   suite appends a run token). In e2e the model is the fake provider configured in `ui/playwright.config.ts` via
   `SONDA_LLM_PROVIDER=fake` and `SONDA_LLM_FAKE_REPLIES`.
+- The `testdata/fixture-shop` acceptance (branch in a worktree, green net, receipt) runs the derived allowlist `pytest`
+  plus `pnpm -C web exec ng test --watch=false`: the fixture ships a stub `ng` in `web/node_modules/.bin` so that
+  command exits 0 on an empty suite without installing anything, and it needs a POSIX environment because the sandbox
+  cannot launch the Windows `.cmd` pnpm shim.
 
 ## Behavior diff
 - What it is (user point of view): the per-test table of what the proposed change does, with a verdict per case.

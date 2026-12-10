@@ -4,20 +4,22 @@
 // seeds missions and switches views (S9).
 //
 // S2 also asks for a mission that ends with a branch in a worktree, a green net
-// and a receipt on the fixture. No scripting of SONDA_LLM_FAKE_REPLIES can
-// reach that: the sandbox runs the derived allowlist (`pytest`, and also
-// `pnpm -C web exec ng test` because web/package.json declares @angular deps)
-// with the interpreter of the sonda server, and on the fixture
-// - pytest fails collection: tests/test_users.py imports app.domain.user,
-//   which needs email-validator, and the fixture's own dependencies are not
-//   installed in that interpreter (observed through the real engine as
-//   "pytest exited 2", even with a net test that fixes sys.path), and
-// - the ng command exits nonzero on the fixture ("not available when running
-//   the Angular CLI outside a workspace"), so the net can never be green even
-//   with a passing pytest.
-// Either failure stops the mission with red_net before the proposal (I-6), so
-// the gate, the receipt and the behaviour diff are unreachable from ui/e2e
-// alone: see the test.fixme below and odd/tasks/m4-missions.md T9.
+// and a receipt on the fixture. The fixture side of that line is fixed and
+// observed (odd/tasks/m4-missions.md T9): the generated suite collects and
+// passes under a bare interpreter, and the engine recorded that run with
+// exit 0 in the fixture's ledger; the derived Angular command exits 0 through
+// the stub the fixture ships in web/node_modules/.bin/ng, and pnpm no longer
+// installs dependencies before running it because the fixture pins
+// verifyDepsBeforeRun: false.
+//
+// What still blocks the green mission on this machine is the engine, not the
+// fixture: Sandbox._execute runs subprocess.run with argv[0] "pnpm", and
+// Windows CreateProcess resolves only "pnpm" or "pnpm.exe", never the
+// "pnpm.CMD" shim on PATH. Observed through the real engine: the net step ran
+// pytest (exit 0 in the ledger) and then stopped with "could not run pnpm:
+// [WinError 2]". The minimal engine fix is resolving the command with
+// shutil.which in src/sonda/sandbox/, which this spec must not make; on a
+// POSIX machine the mission should now reach the gate unchanged.
 import { expect, test, type Page } from "@playwright/test";
 
 let consoleErrors: string[] = [];
@@ -110,9 +112,14 @@ test("the command bar switches views and closes without starting a mission", asy
   await expect(page.getByTestId("command-bar")).toHaveCount(0);
 });
 
-// S2, acceptance line 1. Blocked by the engine and the fixture, not by this
-// spec: see the comment at the top of this file.
+// S2, acceptance line 1. Blocked by the engine on this machine (the sandbox
+// cannot launch the Windows ".cmd" pnpm shim, see the comment at the top of
+// this file), not by the fixture. The mission needs its own scripted provider,
+// so the test will start a second `sonda open` on port 7878 with fake replies
+// scripting a passing characterisation test and a benign proposal, start the
+// mission through this board, approve at the gate, and assert the receipt, the
+// branch and the worktree as S2 asks.
 test.fixme("a mission on the fixture ends with a branch, a green net and a receipt", () => {
-  // Needs an engine or fixture change (the sandbox interpreter or the
-  // allowlist), which this spec must not make: see odd/tasks/m4-missions.md T9.
+  // Needs the sandbox command resolution in src/sonda/sandbox/ (shutil.which
+  // or a POSIX host): see odd/tasks/m4-missions.md T9.
 });
