@@ -4,7 +4,9 @@ Read-only except ``POST /api/verify``, which persists only the freshness of the
 ledger's claims, and the mission surfaces: ``POST /api/missions`` walks a
 mission up to its ``until`` target or approval gate, ``GET
 /api/missions/{id}/events`` streams every transition as it happens, and
-``POST /api/missions/{id}/approve`` is the one human gate (I-9). A ``GET``
+``POST /api/missions/{id}/approve`` is the one human gate (I-9) and
+``POST /api/missions/{id}/discard`` is the way out of a mission without a
+model. A ``GET``
 never writes: the map is served from ``map.json`` when it matches the
 repository's current HEAD, otherwise it is rebuilt in memory from the ledger or
 the scan rules. Nothing here imports or executes code from the scanned
@@ -296,6 +298,20 @@ def create_app(
             runner = MissionRunner(root, ledger=ledger, llm=llm, emit=hub.emit)
             try:
                 mission = runner.approve(mission_id)
+            except MissionError as error:
+                raise HTTPException(status_code=409, detail=str(error)) from error
+        hub.attach(mission)
+        return mission
+
+    @app.post("/api/missions/{mission_id}/discard", response_model=Mission)
+    def discard_mission(mission_id: str) -> Mission:
+        _known_mission(mission_id)
+        # A mission is left without a model: backing out must never depend on a
+        # provider being configured, and discard asks the model nothing.
+        with gate_lock, Ledger(root / _LEDGER_RELATIVE) as ledger:
+            runner = MissionRunner(root, ledger=ledger, llm=None, emit=hub.emit)
+            try:
+                mission = runner.discard(mission_id)
             except MissionError as error:
                 raise HTTPException(status_code=409, detail=str(error)) from error
         hub.attach(mission)

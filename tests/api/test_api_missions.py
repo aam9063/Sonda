@@ -308,7 +308,7 @@ def test_approve_refuses_an_already_terminal_mission(
 # Rule 4: I-9, approve is the only way past the gate, on any surface.
 
 
-def test_the_mission_routes_are_exactly_the_three_of_s8(passing_repo: Path) -> None:
+def test_the_mission_routes_are_exactly_the_four_of_s8(passing_repo: Path) -> None:
     app = create_app(passing_repo)
 
     paths = sorted(
@@ -319,6 +319,7 @@ def test_the_mission_routes_are_exactly_the_three_of_s8(passing_repo: Path) -> N
     assert paths == [
         "/api/missions",
         "/api/missions/{mission_id}/approve",
+        "/api/missions/{mission_id}/discard",
         "/api/missions/{mission_id}/events",
     ]
     approving = [
@@ -484,4 +485,71 @@ def test_two_concurrent_approves_walk_the_gate_once(
         events = _read_data_events(response.iter_lines())
     assert [event["seq"] for event in events] == list(range(1, len(events) + 1))
     assert [event["state"] for event in events].count("proposal") == 1
+    assert load_record(passing_repo, started["id"]).mission.state == "receipt"
+
+
+# Rule 9: POST /api/missions/{id}/discard is the way out of a mission (S8, S9).
+
+
+def test_discard_ends_a_mission_waiting_at_the_gate(
+    passing_repo: Path, script_llm: Callable[..., None]
+) -> None:
+    client = _client(passing_repo)
+    started = _start(client, script_llm, until="receipt")
+    worktree = Path(started["worktree"])
+    assert worktree.is_dir(), started
+
+    discarded = client.post(f"/api/missions/{started['id']}/discard")
+
+    assert discarded.status_code == 200, discarded.text
+    body = discarded.json()
+    assert body["state"] == "discarded"
+    assert body["stop_reason"] == "discarded"
+    assert not worktree.exists()
+    assert load_record(passing_repo, started["id"]).mission.state == "discarded"
+
+
+def test_discard_closes_the_stream_of_the_mission(
+    passing_repo: Path, script_llm: Callable[..., None]
+) -> None:
+    client = _client(passing_repo)
+    started = _start(client, script_llm, until="receipt")
+    discarded = client.post(f"/api/missions/{started['id']}/discard")
+    assert discarded.status_code == 200, discarded.text
+
+    with client.stream("GET", f"/api/missions/{started['id']}/events") as response:
+        events = _read_data_events(response.iter_lines())
+
+    assert [event["state"] for event in events][-1] == "discarded"
+
+
+def test_discard_needs_no_model_provider(
+    passing_repo: Path, script_llm: Callable[..., None], no_llm: None
+) -> None:
+    client = _client(passing_repo)
+    started = _start(client, script_llm, until="receipt")
+
+    discarded = client.post(f"/api/missions/{started['id']}/discard")
+
+    assert discarded.status_code == 200, discarded.text
+    assert discarded.json()["state"] == "discarded"
+
+
+def test_discard_refuses_an_unknown_id(passing_repo: Path) -> None:
+    client = _client(passing_repo)
+
+    assert client.post(f"/api/missions/{_UNKNOWN_ID}/discard").status_code == 404
+
+
+def test_discard_refuses_an_already_terminal_mission(
+    passing_repo: Path, script_llm: Callable[..., None]
+) -> None:
+    client = _client(passing_repo)
+    started = _start(client, script_llm, until="receipt")
+    script_llm([REPLY_PROPOSAL_SAFE])
+    assert client.post(f"/api/missions/{started['id']}/approve").status_code == 200
+
+    refused = client.post(f"/api/missions/{started['id']}/discard")
+
+    assert refused.status_code == 409, refused.text
     assert load_record(passing_repo, started["id"]).mission.state == "receipt"
