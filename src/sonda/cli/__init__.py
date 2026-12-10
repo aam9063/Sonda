@@ -1,9 +1,9 @@
 """Typer and Rich command line interface.
 
-Two commands in M1: ``sonda scan`` and ``sonda verify``. Humans get Rich
-output, agents get ``--json``; every command also accepts ``--no-llm``,
-which is a no-op in M1 because no LLM module is wired yet. Errors leave
-through ``typer.echo(err=True)`` with exit code 1.
+Commands: ``sonda scan``, ``sonda verify``, ``sonda open``, ``sonda impact``
+and ``sonda trace``. Humans get Rich output, agents get ``--json``; every
+command also accepts ``--no-llm``, which is a no-op because no LLM module is
+wired yet. Errors leave through ``typer.echo(err=True)`` with exit code 1.
 """
 
 from __future__ import annotations
@@ -21,9 +21,12 @@ from rich.table import Table
 from sonda.cli import open as open_logic
 from sonda.cli.errors import CliError
 from sonda.cli.scan import run_scan
+from sonda.cli.state import load_state
 from sonda.cli.verify import run_verify
 from sonda.gitio import GitError
+from sonda.impact import impact_of
 from sonda.models import Freshness, ScanOutput
+from sonda.trace import trace_path
 from sonda.verify import VerifyReport
 
 __all__ = ["app"]
@@ -184,6 +187,96 @@ def _freshness_summary(report: VerifyReport) -> str:
     return "Freshness: " + ", ".join(
         f"{freshness}: {counts[freshness]}" for freshness in _FRESHNESS_ORDER
     )
+
+
+@app.command()
+def impact(
+    target: Annotated[
+        str,
+        typer.Argument(help="Repository-relative path of the node to measure."),
+    ],
+    path: Annotated[
+        Path,
+        typer.Argument(help="Git repository that was scanned.", show_default="current directory"),
+    ] = Path("."),
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="One JSON object on stdout instead of the Rich table."),
+    ] = False,
+) -> None:
+    """Show what breaks if this node changes: direct, indirect, co-change and covering tests."""
+    try:
+        _, repository_map, _ = load_state(path)
+        report = impact_of(repository_map, target)
+    except (CliError, GitError, OSError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(1) from error
+    if json_output:
+        typer.echo(report.model_dump_json())
+        return
+    console = Console()
+    if report.reason:
+        console.print(report.reason)
+        return
+    table = Table(title=f"Impact of {report.target}")
+    table.add_column("Ring")
+    table.add_column("Node")
+    table.add_column("Distance")
+    table.add_column("Covered by")
+    for node in [*report.direct, *report.indirect]:
+        table.add_row(
+            str(node.ring),
+            node.id,
+            str(node.distance),
+            ", ".join(node.covering_tests) or "no test",
+        )
+    console.print(table)
+    for partner in report.cochange:
+        console.print(f"co-change: {partner.id} ({partner.count})")
+    console.print(
+        f"{report.ring_counts['direct']} direct, {report.ring_counts['indirect']} indirect, "
+        f"{len(report.uncovered)} uncovered"
+    )
+
+
+@app.command()
+def trace(
+    entry: Annotated[
+        str,
+        typer.Argument(help="Route, command or node id to trace to persistence."),
+    ],
+    path: Annotated[
+        Path,
+        typer.Argument(help="Git repository that was scanned.", show_default="current directory"),
+    ] = Path("."),
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="One JSON object on stdout instead of the Rich table."),
+    ] = False,
+) -> None:
+    """Follow one entry point to persistence, marking hops that are only inferred."""
+    try:
+        root, repository_map, claims = load_state(path)
+        result = trace_path(root, repository_map, entry, claims=claims)
+    except (CliError, GitError, OSError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(1) from error
+    if json_output:
+        typer.echo(result.model_dump_json())
+        return
+    console = Console()
+    table = Table(title=f"Trace of {result.entry}")
+    table.add_column("Hop")
+    table.add_column("Node")
+    table.add_column("Confidence")
+    table.add_column("Reason")
+    for index, hop in enumerate(result.hops, start=1):
+        table.add_row(str(index), hop.node, hop.confidence, hop.reason)
+    console.print(table)
+    if result.reaches_persistence:
+        console.print("reaches persistence")
+    else:
+        console.print(result.reason or "no path to persistence")
 
 
 @app.command(name="open")
