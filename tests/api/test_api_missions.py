@@ -27,6 +27,7 @@ from tests.missions.conftest import (
     REPLY_PROPOSAL_SAFE,
 )
 
+from sonda import gitio
 from sonda.api import create_app
 from sonda.ledger import Ledger
 from sonda.missions.record import load_record
@@ -574,3 +575,45 @@ def test_discard_refuses_an_already_terminal_mission(
 
     assert refused.status_code == 409, refused.text
     assert load_record(passing_repo, started["id"]).mission.state == "receipt"
+
+
+def test_discard_refuses_an_id_that_escapes_the_repository(passing_repo: Path) -> None:
+    client = _client(passing_repo)
+    outside = passing_repo.parent / "outside"
+    outside.mkdir()
+    sentinel = outside / "sentinel.txt"
+    sentinel.write_text("untouched", encoding="utf-8")
+    worktrees = gitio.list_worktrees(passing_repo)
+
+    for mission_id in ("../evil", "a/b", "a\\b", outside.as_posix()):
+        assert client.post(f"/api/missions/{mission_id}/discard").status_code == 404
+
+    assert sentinel.read_text(encoding="utf-8") == "untouched"
+    assert gitio.list_worktrees(passing_repo) == worktrees
+
+
+def test_an_approve_that_wins_the_gate_refuses_the_discard(
+    passing_repo: Path, script_llm: Callable[..., None]
+) -> None:
+    client = _client(passing_repo)
+    started = _start(client, script_llm, until="receipt")
+    script_llm([REPLY_PROPOSAL_SAFE])
+    worktree = Path(started["worktree"])
+    results: dict[str, int] = {}
+
+    def approve() -> None:
+        results["approve"] = client.post(f"/api/missions/{started['id']}/approve").status_code
+
+    def discard_while_approving() -> None:
+        time.sleep(0.2)
+        results["discard"] = client.post(f"/api/missions/{started['id']}/discard").status_code
+
+    threads = [threading.Thread(target=approve), threading.Thread(target=discard_while_approving)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert results == {"approve": 200, "discard": 409}
+    assert load_record(passing_repo, started["id"]).mission.state == "receipt"
+    assert worktree.is_dir()
