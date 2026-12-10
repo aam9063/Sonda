@@ -765,6 +765,7 @@ def _printed(excerpt: str) -> str:
             return f"; it printed: {stripped}"
     return ""
 
+
 def _carries_the_report(run: Run) -> bool:
     """Whether this run measured tests through the sandbox's junit flags."""
     return any(argument.startswith("--junitxml=") for argument in run.argv)
