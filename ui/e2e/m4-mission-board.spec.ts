@@ -166,8 +166,28 @@ test.describe("a mission that ends with a receipt", () => {
           .catch(() => "");
         recorded.push(`${id}=${JSON.stringify(text.trim())}`);
       }
+      // The board does not print a step's detail, but the record on disk has
+      // it: reading it turns "the mission stopped" into "this command failed".
+      const href = await page
+        .getByTestId("mission-open-editor")
+        .getAttribute("href")
+        .catch(() => null);
+      const worktree = href?.replace("vscode://file/", "");
+      let steps = "";
+      if (worktree) {
+        const recordPath = path.join(path.dirname(decodeURIComponent(worktree)), "mission.json");
+        if (existsSync(recordPath)) {
+          const parsed: unknown = JSON.parse(readFileSync(recordPath, "utf-8"));
+          const record = parsed as {
+            mission?: { steps?: { name: string; state: string; detail: string }[] };
+          };
+          steps = (record.mission?.steps ?? [])
+            .map((step) => `${step.name}=${step.state}: ${step.detail}`)
+            .join(" | ");
+        }
+      }
       throw new Error(
-        `the mission never reached the gate: ${recorded.join(" ")} after ${String(waitFailure)}`,
+        `the mission never reached the gate: ${recorded.join(" ")} steps=${steps} after ${String(waitFailure)}`,
       );
     }
     await expect(stepLocator(page, "locating")).toHaveAttribute("data-state", "passed");
