@@ -114,8 +114,19 @@ export function advanceMissionState(
  * terminal closes it: a gap between events where no step happens to run is
  * the board's own guess about step activity, never a reason to stop listening.
  */
-export function shouldCloseStream(state: MissionState | null): boolean {
-  return state !== null && isTerminal(state);
+export function shouldCloseStream(state: MissionState | null, steps: StepStates): boolean {
+  if (state === null) {
+    return false;
+  }
+  if (state === "stopped" || state === "discarded") {
+    return true;
+  }
+  // A step's begin and finish events both carry the state the mission ENTERED,
+  // so `state=receipt, step=receipt` is both "the receipt step started" and
+  // "the receipt step finished", and the event alone cannot tell them apart.
+  // Closing on the begin would leave the receipt step running on an accepted
+  // mission forever, so the reduced step state decides.
+  return state === "receipt" && (steps.receipt === "passed" || steps.receipt === "failed");
 }
 
 /**

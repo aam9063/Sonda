@@ -157,19 +157,16 @@ test.describe("a mission that ends with a receipt", () => {
     await approve.click();
     const receipt = page.getByTestId("mission-receipt");
     await expect(receipt).toBeVisible({ timeout: 180_000 });
-    // Every step the stream still reaches is passed. The receipt step is not
-    // asserted on purpose: the engine's finish event for behavior_diff already
-    // carries state "receipt" (seq 11 of the T9 capture, state=receipt
-    // step=behavior_diff), the board closes the stream on that terminal state,
-    // and the two events of the receipt step itself never arrive. The board
-    // shows the receipt through its path, which the next assertions read; the
-    // step state is a defect in ui/src/features/missions to fix there.
+    // Every step is passed, the receipt step included: a step-finish event
+    // carries the state the mission entered, so the board closes the stream
+    // only when the receipt step itself finishes.
     for (const name of [
       "locating",
       "impact",
       "net",
       "proposal",
       "behavior_diff",
+      "receipt",
     ] as const) {
       await expect(stepLocator(page, name)).toHaveAttribute("data-state", "passed");
     }

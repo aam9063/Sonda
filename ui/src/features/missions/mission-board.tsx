@@ -97,10 +97,11 @@ export function MissionBoard({ locale, seed, renderDiff }: MissionBoardProps): J
           // arriving, can move the state forward but never overwrite a
           // terminal one the engine already declared.
           setMissionState((current) => advanceMissionState(current, event.state));
-          // The stream closes only on a terminal state the engine declares:
-          // between events no step may be running while the mission is still
-          // walking, and closing on that guess loses the rest of the replay.
-          if (shouldCloseStream(event.state)) {
+          // The stream closes only when the engine has finished the mission:
+          // a stopped or discarded state, or an accepted mission whose receipt
+          // step already finished. Closing on the mere absence of a running
+          // step would lose the rest of the replay between two events.
+          if (shouldCloseStream(event.state, next)) {
             closeStream.current?.();
             closeStream.current = null;
             setStreamOpen(false);

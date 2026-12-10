@@ -180,9 +180,9 @@ describe("advanceMissionState", () => {
 
 describe("shouldCloseStream", () => {
   it("closes only on the states the engine declares terminal", () => {
-    expect(shouldCloseStream("stopped")).toBe(true);
-    expect(shouldCloseStream("discarded")).toBe(true);
-    expect(shouldCloseStream("receipt")).toBe(true);
+    expect(shouldCloseStream("stopped", finished())).toBe(true);
+    expect(shouldCloseStream("discarded", finished())).toBe(true);
+    expect(shouldCloseStream("receipt", finished())).toBe(true);
   });
 
   it("keeps the stream open between events even when no step is active", () => {
@@ -191,7 +191,7 @@ describe("shouldCloseStream", () => {
     // walking and the stream must stay open for impact, net and stopped.
     const paused = applyEvent(fresh(), event(2, "impact", "locating"));
     expect(hasActiveStep(paused)).toBe(false);
-    expect(shouldCloseStream("impact")).toBe(false);
+    expect(shouldCloseStream("impact", finished())).toBe(false);
   });
 
   it("never closes on a non-terminal state, however quiet the steps are", () => {
@@ -202,9 +202,9 @@ describe("shouldCloseStream", () => {
       "proposal",
       "behavior_diff",
     ] as const) {
-      expect(shouldCloseStream(state)).toBe(false);
+      expect(shouldCloseStream(state, finished())).toBe(false);
     }
-    expect(shouldCloseStream(null)).toBe(false);
+    expect(shouldCloseStream(null, finished())).toBe(false);
   });
 });
 
@@ -242,3 +242,23 @@ describe("step names", () => {
     );
   });
 });
+
+describe("shouldCloseStream on an accepted mission", () => {
+  it("keeps the stream open while the receipt step is still running", () => {
+    const begun = applyEvent(fresh(), event(12, "receipt", "receipt"));
+    expect(begun.receipt).toBe("running");
+    expect(shouldCloseStream("receipt", begun)).toBe(false);
+  });
+
+  it("closes once the receipt step finished", () => {
+    const begun = applyEvent(fresh(), event(12, "receipt", "receipt"));
+    const ended = applyEvent(begun, event(13, "receipt", "receipt"));
+    expect(ended.receipt).toBe("passed");
+    expect(shouldCloseStream("receipt", ended)).toBe(true);
+  });
+});
+
+function finished(): ReturnType<typeof initialStepStates> {
+  const steps = initialStepStates();
+  return { ...steps, receipt: "passed" };
+}
