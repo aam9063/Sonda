@@ -287,8 +287,8 @@ export function App(): JSX.Element {
         </div>
         <MissionBoard
           locale={locale}
-          renderDiff={(cases) => (
-            <BehaviorDiff locale={locale} cases={cases} />
+          renderDiff={(cases, casesRefusal) => (
+            <BehaviorDiff locale={locale} cases={cases} refusal={casesRefusal} />
           )}
           seed={missionSeed}
         />

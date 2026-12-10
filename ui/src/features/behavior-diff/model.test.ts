@@ -3,8 +3,8 @@
 // rendering.
 import { describe, expect, it } from "vitest";
 
-import { caseVerdict, caseVerdicts } from "./model";
-import type { BehaviorCase } from "../../api/missions";
+import { caseVerdict, caseVerdicts, diffState } from "./model";
+import type { BehaviorCase, BehaviorDiffRefusal } from "../../api/missions";
 
 function caseOf(
   before: BehaviorCase["before"],
@@ -58,5 +58,26 @@ describe("caseVerdicts", () => {
 
   it("is empty for an empty list of cases", () => {
     expect(caseVerdicts([])).toEqual([]);
+  });
+});
+
+describe("diffState", () => {
+  const refusal: BehaviorDiffRefusal = {
+    side: "after",
+    reason: "outcome_mismatch",
+    tests: ["tests/test_x.py::test_y"],
+  };
+
+  it("a refusal beats any cases: the table is refused, not shown", () => {
+    expect(diffState([caseOf("passed", "passed")], refusal)).toBe("refused");
+    expect(diffState([], refusal)).toBe("refused");
+  });
+
+  it("a refusal absent with empty cases is the honest empty state", () => {
+    expect(diffState([], null)).toBe("empty");
+  });
+
+  it("a refusal absent with cases is the table", () => {
+    expect(diffState([caseOf("passed", "passed")], null)).toBe("table");
   });
 });
