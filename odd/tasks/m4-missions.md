@@ -40,9 +40,11 @@ esquema. Siempre `inferred` o artefactos que luego se prueban ejecutándolos.
 `sonda mission "<intent>" [--until net|proposal]`, `sonda mission approve|discard <id>`. Todas las
 órdenes aceptan `--json` y `--no-llm`.
 
-### S8 API (BRIEF.md 8.3)
+### S8 API (BRIEF.md 8.3, ampliado por decisión de Albert en L11)
 
-`POST /api/missions`, `GET /api/missions/{id}/events` (SSE), `POST /api/missions/{id}/approve`.
+`POST /api/missions`, `GET /api/missions/{id}/events` (SSE), `POST /api/missions/{id}/approve` y
+`POST /api/missions/{id}/discard`. La cuarta ruta es la acción "Descartar" que S9 exige en cada
+compuerta; sin ella el tablero no puede cerrar una misión y el usuario queda sin salida.
 
 ### S9 UI (BRIEF.md 5 y mapa de features)
 
@@ -50,6 +52,14 @@ Tablero de misión: columna de pasos en vivo (SSE) sincronizada con el radar; ca
 compuerta con "Aprobar", "Abrir en editor" o "Descartar". Diff de comportamiento: tabla de casos con
 antes y después, verde igual, ámbar cambio pedido, rojo cambio no pedido. Barra de comandos con
 `Cmd+K` / `Ctrl+K`.
+
+Precisiones autorizadas en L11 y L12, que no cambian el texto del brief:
+
+- "Abrir en editor" no usa el servidor: es un enlace `vscode://file/<ruta absoluta del worktree>`.
+- La tabla por caso necesita datos que hoy no existen: el motor solo guarda el exit code de la
+  suite. T10 añade el resultado por test antes y después, y la clasificación pedido/no pedido es una
+  heurística por fichero de test frente a los ficheros propuestos. Ese dato es `inferred`, nunca
+  `confirmed`, y la UI debe enseñarlo como tal.
 
 ### S10 Invariantes aplicables (BRIEF.md 6.3)
 
@@ -87,8 +97,10 @@ fixture.
 | T6 | S7 | feat/m4-missions, delegated writer | `cbf06b4` | done: `sonda mission` with `--until`, `--json`, `--no-llm`, `approve` and `discard` |
 | T7 | S8 S12 | feat/m4-mission-ui, delegated writer | `dbd5e80` | done: `POST /api/missions`, `GET /api/missions/{id}/events` (SSE), `POST /api/missions/{id}/approve`, merged in PR #18 |
 | T7b | S8 S10 S12 | fix/m4-approval-gate, inline | `c86a182` | done: the approval gate is crossed once under concurrent approvals (I-9), found by a RED test |
-| T8 | S9 | feat/m4-mission-ui | pending | mission board, behavior diff and command bar (`Cmd+K`) |
-| T9 | S2 | feat/m4-mission-ui | pending | Playwright acceptance on fixture-shop and Feature Map rows |
+| T8 | S8 S9 | feat/m4-mission-board, inline | pending | `POST /api/missions/{id}/discard` and the routes test of S8 |
+| T10 | S9 S10 S11 | feat/m4-mission-board, delegated writer | pending | engine: per-test results before and after the proposal, classified requested or unrequested, redacted and persisted (I-7, I-1) |
+| T11 | S9 | feat/m4-mission-board, delegated writer | pending | UI: mission board over SSE with the gate and the editor link, command bar `Cmd+K`, behavior diff table |
+| T9 | S2 | feat/m4-mission-board | pending | Playwright acceptance on fixture-shop and Feature Map rows |
 
 ## Log
 
@@ -353,3 +365,41 @@ delivery stays with ordinary repository policy.
 The honest statement of where this commit stands: an outside verifier confirmed the rule it claims to
 enforce, and the review neither approved it nor produced an actionable finding. The cross-process gap
 is named, demonstrated and deferred to T8, not hidden.
+
+### L11
+
+Albert's answer, verbatim, to "¿Cómo resuelvo los botones 'Abrir en editor' y 'Descartar' del tablero
+de misión (S9) frente a los tres endpoints exactos de S8?":
+
+> Añadir endpoint de discard, abrir en editor sin backend
+
+with the preview he selected:
+
+> S8 pasa de 3 a 4 rutas:
+>   POST /api/missions
+>   GET  /api/missions/{id}/events
+>   POST /api/missions/{id}/approve
+>   POST /api/missions/{id}/discard   <-- nueva
+>
+> "Abrir en editor" = enlace vscode://file/<abs path>
+> (0 endpoints, 0 cambios en el motor)
+>
+> Coste: 1 ruta nueva + su test + redacción de S8.
+
+### L12
+
+Albert's answer, verbatim, to "El motor no guarda resultados por test, así que la tabla de S9 no se
+puede pintar con datos reales. ¿Qué hago con el diff de comportamiento?":
+
+> Motor primero: casos reales (T10 antes de la tabla)
+
+with the preview he selected:
+
+> Toca src/sonda/missions/ (alto riesgo, ya revisado)
+> Nuevo dato por misión:
+>   cases: [{test, before, after, requested}]
+> Clasificación pedido/no pedido = heurística
+> por fichero de test vs ficheros propuestos
+> (claim [inferred], nunca confirmed)
+>
+> Coste: motor + schema + redacción + UI + review propio
