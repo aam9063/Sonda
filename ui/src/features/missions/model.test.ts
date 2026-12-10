@@ -2,7 +2,16 @@
 // terminal check and the editor link. No component rendering.
 import { describe, expect, it } from "vitest";
 
-import { applyEvent, editorUri, hasActiveStep, initialStepStates, isTerminal, latestMissionState } from "./model";
+import {
+  advanceMissionState,
+  applyEvent,
+  editorUri,
+  hasActiveStep,
+  initialStepStates,
+  isTerminal,
+  latestMissionState,
+  shouldCloseStream,
+} from "./model";
 import type { MissionEvent, MissionState, MissionStepName } from "../../api/missions";
 
 function fresh(): ReturnType<typeof initialStepStates> {
@@ -138,6 +147,64 @@ describe("isTerminal", () => {
     expect(isTerminal("net")).toBe(false);
     expect(isTerminal("locating")).toBe(false);
     expect(isTerminal("proposal")).toBe(false);
+  });
+});
+
+describe("advanceMissionState", () => {
+  it("never downgrades a terminal state, whatever event arrives", () => {
+    expect(advanceMissionState("stopped", "impact")).toBe("stopped");
+    expect(advanceMissionState("receipt", "net")).toBe("receipt");
+    expect(advanceMissionState("discarded", "locating")).toBe("discarded");
+  });
+
+  it("keeps the POST's authoritative state over a replayed early state", () => {
+    // The engine walked the mission inside the POST and answered `stopped`;
+    // the stream then replays the history that starts at locating.
+    let current: MissionState | null = "stopped";
+    for (const item of [
+      event(1, "locating", "locating"),
+      event(2, "impact", "locating"),
+      event(3, "impact", "impact"),
+      event(4, "stopped", "net"),
+    ]) {
+      current = advanceMissionState(current, item.state);
+    }
+    expect(current).toBe("stopped");
+  });
+
+  it("moves forward from the POST's floor and accepts a terminal event", () => {
+    expect(advanceMissionState("net", "stopped")).toBe("stopped");
+    expect(advanceMissionState(null, "locating")).toBe("locating");
+  });
+});
+
+describe("shouldCloseStream", () => {
+  it("closes only on the states the engine declares terminal", () => {
+    expect(shouldCloseStream("stopped")).toBe(true);
+    expect(shouldCloseStream("discarded")).toBe(true);
+    expect(shouldCloseStream("receipt")).toBe(true);
+  });
+
+  it("keeps the stream open between events even when no step is active", () => {
+    // The locating-finish event leaves every step passed or pending, so the
+    // board's own activity heuristic sees a pause; the mission is still
+    // walking and the stream must stay open for impact, net and stopped.
+    const paused = applyEvent(fresh(), event(2, "impact", "locating"));
+    expect(hasActiveStep(paused)).toBe(false);
+    expect(shouldCloseStream("impact")).toBe(false);
+  });
+
+  it("never closes on a non-terminal state, however quiet the steps are", () => {
+    for (const state of [
+      "locating",
+      "impact",
+      "net",
+      "proposal",
+      "behavior_diff",
+    ] as const) {
+      expect(shouldCloseStream(state)).toBe(false);
+    }
+    expect(shouldCloseStream(null)).toBe(false);
   });
 });
 

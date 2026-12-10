@@ -7,12 +7,14 @@ import { ApiError } from "../../api/client";
 import { translate } from "../../i18n";
 import type { Locale, TranslationKey } from "../../i18n";
 import {
+  advanceMissionState,
   applyEvent,
   editorUri,
   hasActiveStep,
   initialStepStates,
   isTerminal,
   MISSION_STEPS,
+  shouldCloseStream,
 } from "./model";
 import type { StepStates } from "./model";
 
@@ -91,11 +93,14 @@ export function MissionBoard({ locale, seed, renderDiff }: MissionBoardProps): J
           const next = applyEvent(stepsRef.current, event);
           stepsRef.current = next;
           setSteps(next);
-          setMissionState(event.state);
-          // The board never claims more than the events say: once no step
-          // runs and no gate waits, the mission emits no more events and the
-          // stream closes.
-          if (isTerminal(event.state) || !hasActiveStep(next)) {
+          // The POST's mission state is the floor: an event, replayed or
+          // arriving, can move the state forward but never overwrite a
+          // terminal one the engine already declared.
+          setMissionState((current) => advanceMissionState(current, event.state));
+          // The stream closes only on a terminal state the engine declares:
+          // between events no step may be running while the mission is still
+          // walking, and closing on that guess loses the rest of the replay.
+          if (shouldCloseStream(event.state)) {
             closeStream.current?.();
             closeStream.current = null;
             setStreamOpen(false);

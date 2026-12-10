@@ -86,10 +86,36 @@ export function hasActiveStep(steps: StepStates): boolean {
   return MISSION_STEPS.some((name) => steps[name] === "running" || steps[name] === "waiting_approval");
 }
 
+/** The engine's terminal states: the only ones that close a mission stream. */
 const TERMINAL_STATES: readonly MissionState[] = ["receipt", "stopped", "discarded"];
 
 export function isTerminal(state: MissionState): boolean {
   return TERMINAL_STATES.includes(state);
+}
+
+/**
+ * Move the board's mission state forward. The POST's mission state is the
+ * floor and the engine's terminal states are final: an event, replayed or
+ * arriving, may never relabel a stopped, discarded or received mission with a
+ * state the mission already left behind.
+ */
+export function advanceMissionState(
+  current: MissionState | null,
+  incoming: MissionState,
+): MissionState {
+  if (current !== null && isTerminal(current)) {
+    return current;
+  }
+  return incoming;
+}
+
+/**
+ * Whether the event stream may close. Only a state the engine declares
+ * terminal closes it: a gap between events where no step happens to run is
+ * the board's own guess about step activity, never a reason to stop listening.
+ */
+export function shouldCloseStream(state: MissionState | null): boolean {
+  return state !== null && isTerminal(state);
 }
 
 /**
