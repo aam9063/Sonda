@@ -131,7 +131,7 @@ def _injected_factory(root: Path, source: str, destination: str) -> str | None:
     stem = Path(destination).stem
     for match in _DEPENDS.finditer(text):
         factory = match.group("factory")
-        if factory.endswith(stem) or stem in factory:
+        if factory == stem or factory.endswith(f"_{stem}"):
             return factory
     return None
 

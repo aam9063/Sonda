@@ -55,9 +55,15 @@ export function App(): JSX.Element {
       if (event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest("input, textarea, select") !== null) {
+        return;
+      }
       if (event.key === "i" || event.key === "I") {
+        event.preventDefault();
         setPanel("impact");
       } else if (event.key === "t" || event.key === "T") {
+        event.preventDefault();
         setPanel("trace");
       }
     }

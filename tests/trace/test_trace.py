@@ -135,3 +135,29 @@ def test_the_fixture_route_reaches_persistence_with_a_confidence_on_every_hop(
     assert path.reaches_persistence is True
     assert all(hop.confidence in ("confirmed", "inferred") for hop in path.hops)
     assert path.hops[-1].confidence in ("confirmed", "inferred")
+
+
+def test_a_factory_name_that_merely_contains_the_stem_is_not_injection(tmp_path: Path) -> None:
+    """`user` inside `get_all_users` must not turn a plain import into an inferred hop."""
+    (tmp_path / "app" / "api").mkdir(parents=True)
+    (tmp_path / "app" / "user").mkdir(parents=True)
+    (tmp_path / "app" / "api" / "users.py").write_text(
+        "from app.user.store import store\n"
+        "def handler(service=Depends(get_all_users)):\n"
+        "    return service\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "app" / "user" / "store.py").write_text("import sqlite3\n", encoding="utf-8")
+    repository = graph_of(
+        ["app/api/users.py", "app/user/store.py"],
+        [("app/api/users.py", "app/user/store.py", "import")],
+    )
+
+    path = trace_path(
+        tmp_path,
+        repository,
+        "GET /users/",
+        claims=[claim_for("GET /users/", "app/api/users.py")],
+    )
+
+    assert path.hops[1].confidence == "confirmed"
