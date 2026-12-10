@@ -1,1 +1,580 @@
-"""Mission state machine with human gates."""
+"""Mission state machine with human gates.
+
+The runner walks `locating -> impact -> net -> proposal -> behavior_diff ->
+receipt` and owns no policy of its own. The net is the characterisation test
+the model wrote, judged by running the allowlisted suite inside the mission
+worktree (I-4, I-5): green opens the approval gate, red stops the mission with
+`red_net` and the model is never asked for a proposal (I-6). The gate is passed
+only by `MissionRunner.approve`, which lives on no machine surface (I-9).
+
+Everything the model produces is written inside the worktree, and any model
+output recorded as evidence goes through the ledger with an `llm:` basis and
+the `inferred` tag (I-1); the ledger itself refuses anything else. The registry
+of missions lives in memory for this unit: the receipt file and the persisted
+record are later units of milestone M4.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
+from uuid import uuid4
+
+from pydantic import BaseModel, Field
+
+from sonda.graph import RepositoryMap, build_map
+from sonda.history import analyze_history
+from sonda.impact import impact_of
+from sonda.ledger import Ledger
+from sonda.llm import LlmClient, LlmError, LlmResponse
+from sonda.models import Claim
+from sonda.sandbox import Sandbox, slugify
+from sonda.scan import scan_repository
+
+__all__ = [
+    "Mission",
+    "MissionError",
+    "MissionEvent",
+    "MissionRunner",
+    "MissionState",
+    "MissionStep",
+    "MissionStepName",
+]
+
+MissionState = Literal[
+    "locating",
+    "impact",
+    "net",
+    "proposal",
+    "behavior_diff",
+    "receipt",
+    "stopped",
+    "discarded",
+]
+MissionStepName = Literal["locating", "impact", "net", "proposal", "behavior_diff", "receipt"]
+StepStatus = Literal["pending", "running", "passed", "failed", "waiting_approval"]
+MissionUntil = Literal["net", "proposal", "receipt"]
+
+_STEP_ORDER: tuple[MissionStepName, ...] = (
+    "locating",
+    "impact",
+    "net",
+    "proposal",
+    "behavior_diff",
+    "receipt",
+)
+_TERMINAL_STATES: tuple[MissionState, ...] = ("stopped", "discarded", "receipt")
+_UNTIL_VALUES: tuple[MissionUntil, ...] = ("net", "proposal", "receipt")
+
+_NO_LLM_MESSAGE = (
+    "missions need a model to locate the target, write the characterisation "
+    "test and propose the change: --no-llm loses missions (BRIEF 8.1)"
+)
+_MAX_PROMPT_PATHS = 200
+
+
+class MissionError(RuntimeError):
+    """The request cannot be served: unknown id, wrong state or no model configured."""
+
+
+class MissionStep(BaseModel):
+    """One step of the pipeline and the evidence it collected."""
+
+    name: MissionStepName
+    state: StepStatus = "pending"
+    detail: str = ""
+    run_ids: list[str] = Field(default_factory=list[str])
+
+
+class MissionEvent(BaseModel):
+    """One transition of a mission, streamed to the API as it happens."""
+
+    mission_id: str
+    seq: int
+    state: MissionState
+    step: MissionStepName
+    detail: str
+    at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class Mission(BaseModel):
+    """The full record of one mission, as the CLI and the API show it."""
+
+    id: str
+    intent: str
+    state: MissionState = "locating"
+    branch: str = ""
+    worktree: str = ""
+    stop_reason: str | None = None
+    steps: list[MissionStep] = Field(default_factory=list[MissionStep])
+
+
+class _LocateAnswer(BaseModel):
+    """Where the model would start a change for the intent."""
+
+    target: str
+    reason: str = ""
+
+
+class _CharacterisationTest(BaseModel):
+    """A test the model wrote to pin the current behaviour."""
+
+    path: str
+    content: str
+    rationale: str = ""
+
+
+class _ProposedEdit(BaseModel):
+    """One file the model proposes to rewrite, with its full new content."""
+
+    path: str
+    content: str
+
+
+class _Proposal(BaseModel):
+    """The change the model proposes once the net is green."""
+
+    summary: str
+    edits: list[_ProposedEdit] = Field(min_length=1)
+
+
+class _MissionRecord:
+    """Everything the runner needs to continue one mission after the gate."""
+
+    def __init__(
+        self,
+        mission: Mission,
+        *,
+        until: MissionUntil,
+        sandbox: Sandbox,
+        repository_map: RepositoryMap,
+    ) -> None:
+        self.mission = mission
+        self.until = until
+        self.sandbox = sandbox
+        self.repository_map = repository_map
+        self.seq = 0
+        self.target = ""
+
+
+class MissionRunner:
+    """Starts missions and walks them to their `until` target, one gate at a time."""
+
+    def __init__(
+        self,
+        repo: Path,
+        *,
+        ledger: Ledger,
+        llm: LlmClient | None,
+        emit: Callable[[MissionEvent], None] | None = None,
+    ) -> None:
+        self._repo = Path(repo)
+        self._ledger = ledger
+        self._llm = llm
+        self._on_event = emit
+        self._missions: dict[str, _MissionRecord] = {}
+
+    def start(self, intent: str, *, until: MissionUntil = "receipt") -> Mission:
+        """Run a new mission from ``intent`` up to ``until``, stopping at the gate."""
+        if self._llm is None:
+            raise MissionError(_NO_LLM_MESSAGE)
+        if until not in _UNTIL_VALUES:
+            raise MissionError(f"invalid until {until!r}: expected net, proposal or receipt")
+        repository_map = _build_map(self._repo)
+        mission_id = uuid4().hex
+        mission = Mission(
+            id=mission_id,
+            intent=intent,
+            steps=[MissionStep(name=name) for name in _STEP_ORDER],
+        )
+        sandbox = Sandbox(self._repo, ledger=self._ledger)
+        worktree = sandbox.create(mission_id=mission_id, slug=slugify(intent))
+        mission.branch = sandbox.branch
+        mission.worktree = str(worktree)
+        record = _MissionRecord(
+            mission,
+            until=until,
+            sandbox=sandbox,
+            repository_map=repository_map,
+        )
+        self._missions[mission_id] = record
+        self._locate(record)
+        return mission
+
+    def approve(self, mission_id: str) -> Mission:
+        """Pass the approval gate and continue the mission (I-9)."""
+        record = self._record(mission_id)
+        if not _at_gate(record):
+            raise MissionError(f"mission {mission_id} is not waiting at the approval gate")
+        self._run_proposal(record)
+        return record.mission
+
+    def discard(self, mission_id: str) -> Mission:
+        """End a mission without applying anything, leaving no step running."""
+        record = self._record(mission_id)
+        mission = record.mission
+        if mission.state in _TERMINAL_STATES:
+            raise MissionError(f"mission {mission_id} already finished in state {mission.state}")
+        running = [step for step in mission.steps if step.state == "running"]
+        waiting = [step for step in mission.steps if step.state == "waiting_approval"]
+        for step in [*running, *waiting]:
+            step.state = "pending"
+            step.detail = ""
+        mission.state = "discarded"
+        mission.stop_reason = "discarded"
+        record.sandbox.remove()
+        active = running[0] if running else (waiting[0] if waiting else None)
+        self._emit(
+            record,
+            state="discarded",
+            step=active.name if active is not None else mission.steps[0].name,
+            detail="discarded before the proposal was applied",
+        )
+        return mission
+
+    def get(self, mission_id: str) -> Mission | None:
+        """Return the mission, or ``None`` when this runner never started it."""
+        record = self._missions.get(mission_id)
+        return None if record is None else record.mission
+
+    def _record(self, mission_id: str) -> _MissionRecord:
+        record = self._missions.get(mission_id)
+        if record is None:
+            raise MissionError(f"unknown mission {mission_id}")
+        return record
+
+    def _locate(self, record: _MissionRecord) -> None:
+        self._begin(record, "locating")
+        answer = self._ask(record, _locate_prompt(record), _LocateAnswer, "locating")
+        if answer is None:
+            return
+        target = answer.value.target
+        if target not in {node.id for node in record.repository_map.nodes}:
+            self._stop(
+                record,
+                "unknown_target",
+                name="locating",
+                detail=f"the model located {target!r}, which is not a file of the map",
+            )
+            return
+        record.target = target
+        reason = f": {answer.value.reason}" if answer.value.reason else ""
+        self._finish(record, "locating", detail=f"target {target}{reason}", next_state="impact")
+        self._run_impact(record)
+
+    def _run_impact(self, record: _MissionRecord) -> None:
+        self._begin(record, "impact")
+        report = impact_of(record.repository_map, record.target)
+        detail = (
+            f"{len(report.direct)} direct and {len(report.indirect)} indirect dependents, "
+            f"{len(report.cochange)} co-change partners"
+        )
+        self._finish(record, "impact", detail=detail, next_state="net")
+        self._run_net(record)
+
+    def _run_net(self, record: _MissionRecord) -> None:
+        self._begin(record, "net")
+        answer = self._ask(record, _net_prompt(record), _CharacterisationTest, "net")
+        if answer is None:
+            return
+        test_path = _worktree_path(record.sandbox.worktree, answer.value.path)
+        if test_path is None or test_path.exists():
+            self._stop(
+                record,
+                "llm_error",
+                name="net",
+                detail=(
+                    f"the model wants to write the characterisation test at "
+                    f"{answer.value.path!r}, which is not a new file inside the worktree"
+                ),
+            )
+            return
+        test_path.parent.mkdir(parents=True, exist_ok=True)
+        test_path.write_text(answer.value.content, encoding="utf-8", newline="\n")
+        run_ids: list[str] = []
+        for command in record.sandbox.allowlist():
+            run = record.sandbox.run(command.argv)
+            run_ids.append(run.id)
+            if run.exit_code != 0:
+                self._stop(
+                    record,
+                    "red_net",
+                    name="net",
+                    detail=(
+                        f"{command.key} exited {run.exit_code}: the net must be green "
+                        "before any proposal (I-6)"
+                    ),
+                )
+                return
+        self._record_claim(
+            record,
+            call_id=answer.call_id,
+            run_ids=run_ids,
+            statement=(
+                f"characterisation test {answer.value.path} passes on the untouched worktree"
+            ),
+        )
+        self._finish(
+            record,
+            "net",
+            detail=f"{answer.value.path} passes the allowlisted suite",
+            next_state="net",
+            run_ids=run_ids,
+        )
+        if record.until == "net":
+            return
+        self._open_gate(record)
+
+    def _open_gate(self, record: _MissionRecord) -> None:
+        step = _step_of(record.mission, "proposal")
+        step.state = "waiting_approval"
+        self._emit(
+            record,
+            state="net",
+            step="proposal",
+            detail="waiting for a person to approve the proposal step (I-9)",
+        )
+
+    def _run_proposal(self, record: _MissionRecord) -> None:
+        self._begin(record, "proposal")
+        answer = self._ask(record, _proposal_prompt(record), _Proposal, "proposal")
+        if answer is None:
+            return
+        next_state: MissionState = "proposal" if record.until == "proposal" else "behavior_diff"
+        self._finish(record, "proposal", detail=answer.value.summary, next_state=next_state)
+        if record.until != "proposal":
+            self._run_behavior_diff(record, proposal=answer.value, call_id=answer.call_id)
+
+    def _run_behavior_diff(
+        self,
+        record: _MissionRecord,
+        *,
+        proposal: _Proposal,
+        call_id: str,
+    ) -> None:
+        self._begin(record, "behavior_diff")
+        paths: list[Path] = []
+        for edit in proposal.edits:
+            path = _worktree_path(record.sandbox.worktree, edit.path)
+            if path is None:
+                self._stop(
+                    record,
+                    "llm_error",
+                    name="behavior_diff",
+                    detail=(
+                        f"the model proposed to edit {edit.path!r}, "
+                        "which is not inside the worktree"
+                    ),
+                )
+                return
+            paths.append(path)
+        for path, edit in zip(paths, proposal.edits, strict=True):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(edit.content, encoding="utf-8", newline="\n")
+        run_ids: list[str] = []
+        for command in record.sandbox.allowlist():
+            run = record.sandbox.run(command.argv)
+            run_ids.append(run.id)
+            if run.exit_code != 0:
+                self._stop(
+                    record,
+                    "behavior_diff",
+                    name="behavior_diff",
+                    detail=(
+                        f"{command.key} exited {run.exit_code}: the proposed change "
+                        "breaks the characterisation suite"
+                    ),
+                )
+                return
+        self._record_claim(
+            record,
+            call_id=call_id,
+            run_ids=run_ids,
+            statement="behaviour after the proposed change matches the characterisation suite",
+        )
+        self._finish(
+            record,
+            "behavior_diff",
+            detail="the suite stays green with the change applied",
+            next_state="receipt",
+            run_ids=run_ids,
+        )
+        self._run_receipt(record)
+
+    def _run_receipt(self, record: _MissionRecord) -> None:
+        self._begin(record, "receipt")
+        self._finish(
+            record,
+            "receipt",
+            detail=f"branch {record.mission.branch} holds the change in its worktree",
+            next_state="receipt",
+        )
+
+    def _begin(self, record: _MissionRecord, name: MissionStepName) -> None:
+        record.mission.state = name
+        step = _step_of(record.mission, name)
+        step.state = "running"
+        self._emit(record, state=name, step=name, detail=f"{name} started")
+
+    def _finish(
+        self,
+        record: _MissionRecord,
+        name: MissionStepName,
+        *,
+        detail: str,
+        next_state: MissionState,
+        run_ids: list[str] | None = None,
+    ) -> None:
+        step = _step_of(record.mission, name)
+        step.state = "passed"
+        step.detail = detail
+        step.run_ids = run_ids if run_ids is not None else []
+        record.mission.state = next_state
+        self._emit(record, state=next_state, step=name, detail=detail)
+
+    def _stop(
+        self,
+        record: _MissionRecord,
+        reason: str,
+        *,
+        name: MissionStepName,
+        detail: str,
+    ) -> None:
+        step = _step_of(record.mission, name)
+        step.state = "failed"
+        step.detail = detail
+        record.mission.state = "stopped"
+        record.mission.stop_reason = reason
+        record.sandbox.remove()
+        self._emit(record, state="stopped", step=name, detail=detail)
+
+    def _emit(
+        self,
+        record: _MissionRecord,
+        *,
+        state: MissionState,
+        step: MissionStepName,
+        detail: str,
+    ) -> None:
+        record.seq += 1
+        if self._on_event is None:
+            return
+        self._on_event(
+            MissionEvent(
+                mission_id=record.mission.id,
+                seq=record.seq,
+                state=state,
+                step=step,
+                detail=detail,
+            )
+        )
+
+    def _ask[Schema: BaseModel](
+        self,
+        record: _MissionRecord,
+        prompt: str,
+        schema: type[Schema],
+        name: MissionStepName,
+    ) -> LlmResponse[Schema] | None:
+        llm = self._llm
+        if llm is None:
+            raise MissionError(_NO_LLM_MESSAGE)
+        try:
+            return llm.complete_structured(prompt, schema)
+        except LlmError as error:
+            self._stop(record, "llm_error", name=name, detail=str(error))
+            return None
+
+    def _record_claim(
+        self,
+        record: _MissionRecord,
+        *,
+        call_id: str,
+        run_ids: list[str],
+        statement: str,
+    ) -> None:
+        self._ledger.add_claim(
+            Claim(
+                id=uuid4().hex,
+                kind="behavior",
+                statement=statement,
+                tag="inferred",
+                basis=f"llm:{call_id}",
+                run_ids=run_ids,
+                freshness="fresh",
+                created_at=datetime.now(UTC),
+            )
+        )
+
+
+def _at_gate(record: _MissionRecord) -> bool:
+    return (
+        record.mission.state == "net"
+        and _step_of(record.mission, "proposal").state == "waiting_approval"
+    )
+
+
+def _step_of(mission: Mission, name: MissionStepName) -> MissionStep:
+    for step in mission.steps:
+        if step.name == name:
+            return step
+    raise MissionError(f"mission {mission.id} has no step {name}")
+
+
+def _worktree_path(worktree: Path, relative: str) -> Path | None:
+    """Resolve a model-proposed path inside the worktree, or None when it escapes (I-4)."""
+    candidate = Path(relative)
+    if not relative or candidate.is_absolute() or ".." in candidate.parts:
+        return None
+    resolved = (worktree / candidate).resolve()
+    if not resolved.is_relative_to(worktree.resolve()):
+        return None
+    return resolved
+
+
+def _build_map(repo: Path) -> RepositoryMap:
+    """Build the deterministic map the locating and impact steps read."""
+    scan = scan_repository(repo)
+    history = analyze_history(repo)
+    return build_map(repo, scan, history)
+
+
+def _locate_prompt(record: _MissionRecord) -> str:
+    paths = sorted(node.id for node in record.repository_map.nodes)
+    listing = "\n".join(paths[:_MAX_PROMPT_PATHS])
+    return (
+        "Repository files:\n"
+        f"{listing}\n"
+        "\n"
+        f"Intent: {record.mission.intent}\n"
+        "\n"
+        "Which single file should a change fulfilling this intent start from?\n"
+        'Answer with json: {"target": one of the listed files, '
+        '"reason": short justification}'
+    )
+
+
+def _net_prompt(record: _MissionRecord) -> str:
+    return (
+        f"Intent: {record.mission.intent}\n"
+        f"Target file: {record.target}\n"
+        "\n"
+        "Write one characterisation test that pins the current behaviour around the "
+        "target, so the effect of a later change is judged against it. It must pass on "
+        "the untouched code and live in the repository's test suite.\n"
+        'Answer with json: {"path": relative path of the new test file, '
+        '"content": full source of the test file, "rationale": short justification}'
+    )
+
+
+def _proposal_prompt(record: _MissionRecord) -> str:
+    return (
+        f"Intent: {record.mission.intent}\n"
+        f"Target file: {record.target}\n"
+        "\n"
+        "Propose the change as complete new file contents.\n"
+        'Answer with json: {"summary": one line, '
+        '"edits": [{"path": relative path, "content": complete new content of that file}]}'
+    )
