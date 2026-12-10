@@ -232,6 +232,28 @@ class Sandbox:
         if _SLUG_PATTERN.fullmatch(slug) is None:
             raise SandboxViolationError(_SLUG_ERROR)
 
+    def adopt(self, worktree: Path, branch: str) -> None:
+        """Take over a worktree that already exists, as a reloaded mission does.
+
+        The caller owns proving that ``worktree`` belongs to this repository; the
+        sandbox proves the rest by refusing a path outside it and a branch that is
+        not a ``sonda/`` segment.
+        """
+        if self._worktree is not None:
+            message = f"the sandbox already owns the worktree at {self._worktree}"
+            raise SandboxViolationError(message)
+        resolved = Path(worktree).resolve()
+        root = self._repo.resolve()
+        if not resolved.is_relative_to(root):
+            raise SandboxViolationError(_CONTAINMENT_ERROR)
+        if not (resolved / ".git").exists():
+            message = f"{worktree} is not a linked worktree of {self._repo}"
+            raise SandboxViolationError(message)
+        if not branch.startswith("sonda/"):
+            raise SandboxViolationError(_SLUG_ERROR)
+        self._worktree = resolved
+        self._branch = branch
+
     def run(self, argv: Sequence[str], *, timeout_s: float = 120.0) -> Run:
         """Run one allowlisted command in the worktree and record it as a `Run`.
 

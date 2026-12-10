@@ -266,3 +266,41 @@ def test_a_second_run_sees_an_edit_made_in_the_same_second(
     (worktree / "src" / "pkg" / "__init__.py").write_text("VALUE = 2\n", encoding="utf-8")
 
     assert sandbox.run(("pytest",)).exit_code != 0
+
+
+def test_adopt_takes_over_an_existing_worktree(sandbox_repo: Path, tmp_path: Path) -> None:
+    created = _sandbox(sandbox_repo, tmp_path)
+    worktree = created.create(mission_id="m1", slug="add-user-phone")
+    reloaded = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"))
+
+    reloaded.adopt(worktree, "sonda/add-user-phone")
+
+    assert reloaded.worktree == worktree.resolve()
+    assert reloaded.run(("pytest",)).cwd == str(worktree.resolve())
+
+
+@pytest.mark.parametrize(
+    ("relative", "branch"),
+    [("outside", "sonda/x"), ("m1/worktree", "feature/x")],
+)
+def test_adopt_refuses_a_worktree_or_branch_it_does_not_own(
+    sandbox_repo: Path, tmp_path: Path, relative: str, branch: str
+) -> None:
+    created = _sandbox(sandbox_repo, tmp_path)
+    created.create(mission_id="m1", slug="add-user-phone")
+    reloaded = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"))
+    target = sandbox_repo / relative if relative == "outside" else created.worktree
+
+    with pytest.raises(SandboxViolationError):
+        reloaded.adopt(target, branch)
+
+
+def test_adopt_refuses_a_directory_that_is_not_a_linked_worktree(
+    sandbox_repo: Path, tmp_path: Path
+) -> None:
+    plain = sandbox_repo / ".sonda" / "missions" / "m9"
+    plain.mkdir(parents=True)
+    sandbox = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"))
+
+    with pytest.raises(SandboxViolationError):
+        sandbox.adopt(plain, "sonda/plain-dir")
