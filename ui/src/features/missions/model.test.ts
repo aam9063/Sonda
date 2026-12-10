@@ -148,6 +148,15 @@ describe("editorUri", () => {
     );
   });
 
+  it("encodes the characters that would truncate a file URI", () => {
+    expect(editorUri("C:/repo/mi#1?v2")).toBe("vscode://file/C:/repo/mi%231%3Fv2");
+    expect(editorUri("/home/dev/a?b")).toBe("vscode://file//home/dev/a%3Fb");
+  });
+
+  it("keeps the drive letter readable while escaping the rest", () => {
+    expect(editorUri("D:\\repo\\a b#c")).toBe("vscode://file/D:/repo/a%20b%23c");
+  });
+
   it("normalizes Windows backslashes and encodes spaces", () => {
     expect(editorUri("C:\\repo\\.sonda\\worktrees\\mi fix")).toBe(
       "vscode://file/C:/repo/.sonda/worktrees/mi%20fix",

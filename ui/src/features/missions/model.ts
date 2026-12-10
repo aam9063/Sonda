@@ -100,5 +100,15 @@ export function editorUri(worktree: string): string | null {
   if (worktree === "") {
     return null;
   }
-  return `vscode://file/${encodeURI(worktree.replace(/\\/g, "/"))}`;
+  // encodeURI leaves `#`, `?` and `:` alone, and a `#` in a path turns into a
+  // URI fragment that truncates it, so every segment is encoded on its own. The
+  // drive letter of a Windows path is the one segment that keeps its colon.
+  const encoded = worktree
+    .replace(/\\/g, "/")
+    .split("/")
+    .map((segment, index) =>
+      index === 0 && /^[A-Za-z]:$/.test(segment) ? segment : encodeURIComponent(segment),
+    )
+    .join("/");
+  return `vscode://file/${encoded}`;
 }
