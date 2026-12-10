@@ -83,8 +83,8 @@ fixture.
 | T2 | S4 S10 S11 | feat/m4-sandbox, inline | `ef0ac10`, `4e27dc4` | done: redaction of a run excerpt (I-7), independent verifier run |
 | T3 | S6 S10 S11 | feat/m4-sandbox, inline | `288d7bd` | done: `llm` client, schema-validated output, always `inferred` (I-1, I-7) |
 | T4 | S5 S10 | feat/m4-missions, delegated writer | `1d3cc7a`, `3f5f718` | done: `missions` state machine with the approval gate and the `red_net` stop (I-6, I-9) |
-| T5 | S5 S9 S10 | feat/m4-missions | pending | mission receipt `receipt.md` and persisted mission record |
-| T6 | S7 | feat/m4-missions | pending | `sonda mission "<intent>" [--until net\|proposal]` and `approve\|discard` with Rich and `--json` |
+| T5 | S5 S9 S10 | feat/m4-missions, delegated writer | `cbf06b4` | done: mission record `mission.json` and redacted `receipt.md` |
+| T6 | S7 | feat/m4-missions, delegated writer | `cbf06b4` | done: `sonda mission` with `--until`, `--json`, `--no-llm`, `approve` and `discard` |
 | T7 | S8 S12 | feat/m4-mission-ui | pending | `POST /api/missions`, `GET /api/missions/{id}/events` (SSE), `POST /api/missions/{id}/approve` |
 | T8 | S9 | feat/m4-mission-ui | pending | mission board, behavior diff and command bar (`Cmd+K`) |
 | T9 | S2 | feat/m4-mission-ui | pending | Playwright acceptance on fixture-shop and Feature Map rows |
@@ -228,3 +228,35 @@ Open follow-ups this milestone still owes, none of them a reason to hold the two
 3. A net file that pytest does not collect can still produce a green net, so the receipt could claim
    a characterisation test passed without it having run. The net should assert the file was collected.
 4. The validator binding defect above, which blocks closure of this lineage.
+
+### L7
+
+T5 and T6 went to one writer as a single deliverable, because a receipt nobody can produce from a
+terminal is not delivered. It reused the existing runner and left the state machine intact except
+for one field (`receipt_path`) and the persistence hook.
+
+Decisions worth keeping:
+
+- Persistence hangs off the one place that already emits an event, so a transition and its record
+  cannot disagree. A failed write stops the mission rather than escaping.
+- The receipt is evidence only, and it is redacted as a whole document before it is written: the
+  `.env` case from BRIEF M4 cannot reach it through any section.
+- Reloading a mission reconstructs its sandbox on the worktree the record names. That needed a
+  public way to adopt an existing worktree, so `Sandbox.adopt` was added with the same containment
+  and branch rules as `create`; the writer had reached into private attributes, which is the kind of
+  shortcut that turns into a hole later.
+- `--no-llm` refuses before mutating any state, so `approve --no-llm` cannot consume the gate.
+- The Feature Map gained the rows for `sonda mission`, and also for `sonda impact` and
+  `sonda trace`, which M3 added without updating the map. That was a defect in the map by its own
+  maintenance rule.
+
+CI then caught a real defect that no local run could: `behavior_diff` reported a green suite with a
+change applied that was supposed to break it, and the mission reached `receipt`. The cause was
+bytecode: the net step had already run `pytest`, which cached `pkg.VALUE`, and the proposal rewrote
+the source in the same second, so CPython reused the `.pyc` because the header stores mtime in whole
+seconds. On a fast Linux runner both writes land in the same second; on Windows they do not. Every
+sandbox run now inherits `PYTHONDONTWRITEBYTECODE`, and two tests pin it: a run leaves no
+`__pycache__`, and a second run sees an edit made in the same second.
+
+That failure is worth remembering as a product finding, not a flaky test: a run that reports green
+against source it never loaded is exactly the false evidence this product exists to refuse.
