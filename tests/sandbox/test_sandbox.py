@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,9 @@ from scripts import make_fixture
 from sonda.ledger import Ledger
 from sonda.sandbox import (
     TIMEOUT_EXIT_CODE,
+    AllowedCommand,
     Sandbox,
+    SandboxError,
     SandboxViolationError,
     derive_allowlist,
 )
@@ -304,3 +307,40 @@ def test_adopt_refuses_a_directory_that_is_not_a_linked_worktree(
 
     with pytest.raises(SandboxViolationError):
         sandbox.adopt(plain, "sonda/plain-dir")
+
+
+def _shim(directory: Path, name: str) -> None:
+    """Write an executable ``name`` into ``directory`` that exits 0."""
+    if os.name == "nt":
+        (directory / f"{name}.cmd").write_text("@exit /b 0\r\n", encoding="utf-8")
+        return
+    script = directory / name
+    script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    script.chmod(0o755)
+
+
+def test_a_command_found_on_path_runs(
+    sandbox_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shims = tmp_path / "shims"
+    shims.mkdir()
+    _shim(shims, "sonda-probe")
+    monkeypatch.setenv("PATH", f"{shims}{os.pathsep}{os.environ['PATH']}")
+    command = AllowedCommand(key="probe", argv=("sonda-probe",), reason="a probe outside the repo")
+    sandbox = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"), allowlist=[command])
+    sandbox.create(mission_id="m1", slug="path-resolution")
+
+    assert sandbox.run(("sonda-probe",)).exit_code == 0
+
+
+def test_a_command_missing_from_path_reports_its_own_name(
+    sandbox_repo: Path, tmp_path: Path
+) -> None:
+    command = AllowedCommand(key="ghost", argv=("sonda-ghost",), reason="a probe outside the repo")
+    sandbox = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"), allowlist=[command])
+    sandbox.create(mission_id="m1", slug="ghost-command")
+
+    with pytest.raises(SandboxError) as raised:
+        sandbox.run(("sonda-ghost",))
+
+    assert "sonda-ghost" in str(raised.value)

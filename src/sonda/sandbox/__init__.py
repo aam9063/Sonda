@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
 import subprocess  # runs allowlisted commands of the target repo (AGENTS.md 5.1)
 import time
 from collections.abc import Sequence
@@ -286,7 +287,7 @@ class Sandbox:
         monotonic = time.monotonic()
         try:
             completed = subprocess.run(  # noqa: S603  # fixed argv, no shell (AGENTS.md 5.1)
-                argv,
+                [_resolve_executable(argv[0]), *argv[1:]],
                 cwd=self.worktree,
                 env={**os.environ, **_NO_BYTECODE},
                 check=False,
@@ -334,3 +335,17 @@ def _decode(raw: bytes | str | None) -> str:
     if isinstance(raw, str):
         return raw
     return raw.decode("utf-8", errors="replace")
+
+
+def _resolve_executable(executable: str) -> str:
+    """Locate ``executable`` on PATH so a Windows ``.cmd`` shim can be run.
+
+    ``CreateProcess`` resolves only names that already carry an executable
+    extension, so a bare ``pnpm`` fails with ``WinError 2`` while ``pnpm.CMD``
+    works. ``shutil.which`` applies ``PATHEXT`` and finds the shim. A name that
+    cannot be resolved is returned unchanged, so the failure stays honest
+    instead of turning into a different command.
+    """
+    if os.path.basename(executable) != executable:
+        return executable
+    return shutil.which(executable) or executable
