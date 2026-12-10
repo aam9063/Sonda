@@ -44,6 +44,12 @@ TIMEOUT_EXIT_CODE = 124
 """Exit code a run gets when the timeout killed it, like the coreutils `timeout`."""
 
 _EXCERPT_LIMIT = 2_000
+_REDACT_WINDOW = 16_000
+"""How much stdout is scanned for secrets before the excerpt is taken.
+
+Redacting is done on a bounded prefix instead of the whole output: no secret is
+longer than this window, and no byte past the excerpt limit is ever stored.
+"""
 _SLUG_LIMIT = 40
 _SLUG_FALLBACK = "mission"
 
@@ -232,7 +238,7 @@ class Sandbox:
             cwd=str(self.worktree),
             exit_code=exit_code,
             stdout_sha256=hashlib.sha256(stdout.encode("utf-8")).hexdigest(),
-            stdout_excerpt=redact(stdout)[:_EXCERPT_LIMIT],
+            stdout_excerpt=redact(stdout[:_REDACT_WINDOW])[:_EXCERPT_LIMIT],
             duration_ms=duration_ms,
             started_at=started_at,
         )

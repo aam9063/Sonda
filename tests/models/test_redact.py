@@ -81,3 +81,48 @@ def test_ordinary_paths_are_not_secret_paths(relative: str) -> None:
 
 def test_a_dotenv_path_in_a_subdirectory_is_a_secret_path() -> None:
     assert is_secret_path("app/config/.env.staging") is True
+
+
+def test_a_quoted_value_with_spaces_is_redacted_whole() -> None:
+    text = 'PASSWORD="correct horse battery staple"\n'
+
+    redacted = redact(text)
+
+    assert "battery" not in redacted
+    assert "staple" not in redacted
+    assert "[redacted:generic-assignment]" in redacted
+
+
+def test_a_password_containing_an_at_sign_is_redacted_whole() -> None:
+    text = "postgresql://app:p@ssw0rd!@db.internal:5432/app\n"
+
+    redacted = redact(text)
+
+    assert "p@ssw0rd!" not in redacted
+    assert "db.internal" not in redacted
+    assert "[redacted:database-url]" in redacted
+
+
+def test_a_bearer_token_keeps_its_own_marker() -> None:
+    token = SECRETS["jwt"]
+
+    redacted = redact(f"Authorization: Bearer {token}")
+
+    assert token not in redacted
+    assert "[redacted:bearer]" in redacted
+
+
+def test_a_large_output_is_redacted_without_being_truncated() -> None:
+    text = ("clean line\n" * 50_000) + SECRETS["aws-access-key"]
+
+    redacted = redact(text)
+
+    assert redacted.startswith("clean line\n")
+    assert SECRETS["aws-access-key"] not in redacted
+
+
+def test_the_assignment_separator_is_preserved() -> None:
+    redacted = redact("password: hunter2\n")
+
+    assert "hunter2" not in redacted
+    assert redacted.startswith("password: [redacted:generic-assignment]")

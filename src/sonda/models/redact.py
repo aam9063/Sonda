@@ -33,19 +33,19 @@ _SLACK_TOKEN = re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}")
 _ASSIGNMENT = re.compile(
     r"(?im)\b([A-Za-z0-9_]*(?:api[_-]?key|secret|token|passw(?:or)?d|pwd|credential)"
-    r"[A-Za-z0-9_]*)\s*[:=]\s*\S+"
+    r"[A-Za-z0-9_]*)\s*([:=]\s*)(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s,;]+)"
 )
 
 REDACTION_PATTERNS: dict[str, re.Pattern[str]] = {
     "private-key": _PRIVATE_KEY,
     "database-url": _DATABASE_URL,
+    "bearer": _BEARER,
     "jwt": _JWT,
     "aws-access-key": _AWS_ACCESS_KEY,
     "github-token": _GITHUB_TOKEN,
     "github-pat": _GITHUB_PAT,
     "openai-key": _OPENAI_KEY,
     "slack-token": _SLACK_TOKEN,
-    "bearer": _BEARER,
     "generic-assignment": _ASSIGNMENT,
 }
 """Pattern name to regex, in the order they are applied."""
@@ -67,7 +67,10 @@ def redact(text: str) -> str:
     for name, pattern in REDACTION_PATTERNS.items():
         marker = f"[redacted:{name}]"
         if name == "generic-assignment":
-            redacted = pattern.sub(lambda match, kept=marker: f"{match.group(1)}={kept}", redacted)
+            redacted = pattern.sub(
+                lambda match, kept=marker: f"{match.group(1)}{match.group(2)}{kept}",
+                redacted,
+            )
         else:
             redacted = pattern.sub(marker, redacted)
     return redacted
