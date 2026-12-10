@@ -79,7 +79,19 @@ mapped to code and to a reproduction path.
   refuses to continue instead of pretending.
 
 ## API
-- `GET /api/map`, `GET /api/claims?node=`, `POST /api/verify`, bound to `127.0.0.1`.
+- Bound to `127.0.0.1` only.
+- `GET /api/map`, `GET /api/claims?node=`, `POST /api/verify`.
+- `GET /api/impact`, `GET /api/trace`.
+- `POST /api/missions` with `{"intent", "until"}`: start a mission and return it. A mission that stops during the
+  request still answers 200 with its terminal state; an empty intent is 422; no configured provider is 400 and names
+  `SONDA_LLM_PROVIDER` before anything is written.
+- `GET /api/missions/{id}/events` as `text/event-stream`: replays the events this app already emitted for the mission and
+  then streams new ones, one `data:` object per `MissionEvent` with `seq`, closing when the mission is settled. Unknown
+  id is 404 before the stream opens. A mission walked by another process cannot replay its past events, because the
+  record stores `seq` and not the events themselves.
+- `POST /api/missions/{id}/approve`: the only API path past the mission gate (I-9). Unknown id is 404, a mission that is
+  not waiting at the gate or already terminal is 409. No `--yes`, no bulk approval, and `sonda.mcp` exposes no approval
+  tool.
 - Code location: `src/sonda/api/`.
 
 
