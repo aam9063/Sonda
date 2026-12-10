@@ -98,7 +98,7 @@ fixture.
 | T7 | S8 S12 | feat/m4-mission-ui, delegated writer | `dbd5e80` | done: `POST /api/missions`, `GET /api/missions/{id}/events` (SSE), `POST /api/missions/{id}/approve`, merged in PR #18 |
 | T7b | S8 S10 S12 | fix/m4-approval-gate, inline | `c86a182` | done: the approval gate is crossed once under concurrent approvals (I-9), found by a RED test |
 | T8 | S8 S9 | feat/m4-mission-board, inline | pending | `POST /api/missions/{id}/discard` and the routes test of S8 |
-| T10 | S9 S10 S11 | feat/m4-mission-board, delegated writer | pending | engine: per-test results before and after the proposal, classified requested or unrequested, redacted and persisted (I-7, I-1) |
+| T10 | S9 S10 S11 | feat/m4-mission-board, delegated writer | pending | done, uncommitted: per-test cases before/after via pytest `--junitxml` (stdlib parse, no dependency), heuristic `requested`, ids redacted (I-7, I-1) |
 | T11 | S9 | feat/m4-mission-board, delegated writer | pending | UI: mission board over SSE with the gate and the editor link, command bar `Cmd+K`, behavior diff table |
 | T9 | S2 | feat/m4-mission-board | pending | Playwright acceptance on fixture-shop and Feature Map rows |
 
@@ -403,3 +403,44 @@ with the preview he selected:
 > (claim [inferred], nunca confirmed)
 >
 > Coste: motor + schema + redacción + UI + review propio
+
+### L13
+
+T10 was delegated to a writer with the edit surfaces `src/sonda/missions/`, `src/sonda/models/redact.py`,
+`tests/missions/`, `tests/api/` and this document, plus one surface Albert approved mid-unit:
+`tests/cli/test_cli_mission.py`, whose `test_start_json_prints_only_the_mission_payload` pins the whole
+CLI `--json` payload and had to gain the `cases` key (the payload gained a field, so the shape test
+gains a key; it was not loosened).
+
+What the unit decided:
+
+- Collection rides pytest's own `--junitxml`, pinned to the `xunit1` family with `-o`, parsed with the
+  stdlib: no dependency, no custom reporter. A `JunitSandbox` subclass of `Sandbox` appends the flags
+  to pytest commands only; an allowlist without pytest contributes no cases and the mission still
+  reaches `receipt` with an empty list, pinned with an explicit `python -c "print(1)"` allowlist.
+  For that proof `MissionRunner` gained an optional `allowlist` constructor parameter (forwarded to
+  the sandbox); the CLI and API do not expose it.
+- The before side is the net run's report (intact code), the after side the run after the proposal is
+  applied; cases match by a stable id built from the junit `file` attribute plus the class part of
+  `classname`. Redaction (I-7) happens at persistence: `BehaviorCase.test` goes through `redact`,
+  pinned with a parametrized test id echoing a github token. Messages are never persisted at all, so
+  there is nothing to redact on that surface.
+- `cases` sits on `Mission` (default empty), so records written before the field still load, and the
+  CLI `--json` and API payloads carry it without a new endpoint.
+- A reload defect was found by reading the path before it could lie: `_from_record` built a plain
+  `Sandbox`, so a cross-process approve would run plain pytest without the junit flags and re-parse
+  the stale net report as the after side, showing every case green. It now builds a `JunitSandbox`,
+  and a test pins a skipping-to-passing case across a second runner.
+- A red suite still stops the mission with reason `behavior_diff` before any case is collected (the
+  existing test in `tests/missions/test_terminal.py` still holds), so cases exist only when the whole
+  suite stayed green: a red row means one case changed (absent to passed, skipped to passed, passed to
+  skipped) while the suite exit stayed 0.
+- `requested` is the documented heuristic (the test's file against the proposed paths), stored as data
+  on the case; the claims the engine writes stay `inferred` (I-1). Parsing the report needed an `S314`
+  noqa with its reason: `defusedxml` would be a new dependency, which this unit forbids.
+
+Checks, all observed by the writer: `uv run pytest tests/missions tests/api tests/invariants -q` gives
+117 passed; `uv run pytest tests/cli/test_cli_mission.py -q` gives 17 passed; `uv run ruff check .`
+gives All checks passed; `uv run ruff format --check .` gives 113 files already formatted;
+`uv run pyright` gives 0 errors. Before implementation the new tests were RED: 9 failures (missing
+`cases` field, missing `allowlist` parameter, missing `cases` key in the CLI and API payloads).

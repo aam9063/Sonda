@@ -18,7 +18,7 @@ or `discard` refuse with a clear error when the mission cannot be continued.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -31,6 +31,13 @@ from sonda.history import analyze_history
 from sonda.impact import impact_of
 from sonda.ledger import Ledger
 from sonda.llm import LlmClient, LlmResponse
+from sonda.missions.cases import (
+    JUNIT_REPORT_NAME,
+    BehaviorCase,
+    JunitSandbox,
+    build_cases,
+    parse_junit,
+)
 from sonda.missions.receipt import write_receipt
 from sonda.missions.record import (
     MissionClaimLine,
@@ -44,10 +51,12 @@ from sonda.missions.record import (
     save_record,
 )
 from sonda.models import Claim
-from sonda.sandbox import Sandbox, SandboxError, slugify
+from sonda.sandbox import AllowedCommand, Sandbox, SandboxError, slugify
 from sonda.scan import scan_repository
 
 __all__ = [
+    "JUNIT_REPORT_NAME",
+    "BehaviorCase",
     "Mission",
     "MissionError",
     "MissionEvent",
@@ -114,7 +123,11 @@ class MissionEvent(BaseModel):
 
 
 class Mission(BaseModel):
-    """The full record of one mission, as the CLI and the API show it."""
+    """The full record of one mission, as the CLI and the API show it.
+
+    ``cases`` holds the per-test behaviour diff of S9, with ids redacted (I-7);
+    it stays empty when no allowlisted command produced a per-test report.
+    """
 
     id: str
     intent: str
@@ -124,6 +137,7 @@ class Mission(BaseModel):
     stop_reason: str | None = None
     steps: list[MissionStep] = Field(default_factory=list[MissionStep])
     receipt_path: str | None = None
+    cases: list[BehaviorCase] = Field(default_factory=list[BehaviorCase])
 
 
 MissionRecord.model_rebuild()
@@ -186,12 +200,14 @@ class MissionRunner:
         ledger: Ledger,
         llm: LlmClient | None,
         emit: Callable[[MissionEvent], None] | None = None,
+        allowlist: Sequence[AllowedCommand] | None = None,
     ) -> None:
         self._repo = Path(repo)
         self._ledger = ledger
         self._llm = llm
         self._on_event = emit
         self._missions: dict[str, _MissionRecord] = {}
+        self._allowlist = list(allowlist) if allowlist is not None else None
 
     def start(self, intent: str, *, until: MissionUntil = "receipt") -> Mission:
         """Run a new mission from ``intent`` up to ``until``, stopping at the gate."""
@@ -206,7 +222,7 @@ class MissionRunner:
             intent=intent,
             steps=[MissionStep(name=name) for name in _STEP_ORDER],
         )
-        sandbox = Sandbox(self._repo, ledger=self._ledger)
+        sandbox = JunitSandbox(self._repo, ledger=self._ledger, allowlist=self._allowlist)
         worktree = sandbox.create(mission_id=mission_id, slug=slugify(intent))
         mission.branch = sandbox.branch
         mission.worktree = str(worktree)
@@ -430,6 +446,8 @@ class MissionRunner:
             except OSError as error:
                 self._stop(record, "sandbox_error", name="behavior_diff", detail=_reason(error))
                 return
+        report = record.sandbox.worktree / JUNIT_REPORT_NAME
+        before_cases = parse_junit(report)
         run_ids: list[str] = []
         for command in record.sandbox.allowlist():
             try:
@@ -449,6 +467,11 @@ class MissionRunner:
                     ),
                 )
                 return
+        record.mission.cases = build_cases(
+            before_cases,
+            parse_junit(report),
+            [edit.path for edit in proposal.edits],
+        )
         self._record_claim(
             record,
             call_id=call_id,
@@ -654,7 +677,7 @@ def _from_record(
             f"the worktree of mission {mission.id} no longer exists at {worktree}; "
             "the mission cannot be continued"
         )
-    sandbox = Sandbox(repo, ledger=ledger)
+    sandbox = JunitSandbox(repo, ledger=ledger)
     sandbox.adopt(worktree, mission.branch or "")
     record = _MissionRecord(mission, until=loaded.until, sandbox=sandbox)
     record.seq = loaded.seq

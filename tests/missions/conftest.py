@@ -63,6 +63,61 @@ REPLY_PROPOSAL_BREAKING = json.dumps(
     }
 )
 
+_FLIP_TEST = (
+    "import pytest\n"
+    "from pathlib import Path\n"
+    "\n"
+    "_FLAG = Path(__file__).resolve().parents[1] / 'flag.txt'\n"
+    "\n"
+    "\n"
+    "@pytest.mark.skipif(not _FLAG.exists(), reason='waiting for the change')\n"
+    "def test_flip() -> None:\n"
+    "    assert True\n"
+)
+_FLIP_TEST_PASSED = "def test_flip() -> None:\n    assert True\n"
+REPLY_PROPOSAL_REQUESTED_TEST = json.dumps(
+    {
+        "summary": "make the flip test unconditional",
+        "edits": [{"path": "tests/test_flip.py", "content": _FLIP_TEST_PASSED}],
+    }
+)
+REPLY_PROPOSAL_UNREQUESTED = json.dumps(
+    {
+        "summary": "drop the marker file",
+        "edits": [{"path": "flag.txt", "content": "on\n"}],
+    }
+)
+
+
+def flipping_python_repo(repo: Path) -> Path:
+    """A committed Python repo whose suite passes, plus a test that skips on the intact code."""
+    return support_repos.build_repo(
+        repo,
+        {
+            "README.md": "# Passing fixture\n",
+            "pyproject.toml": '[project]\nname = "sandbox-fixture"\nversion = "0.1.0"\n',
+            "src/pkg/__init__.py": "VALUE = 1\n",
+            "tests/test_ok.py": "def test_ok() -> None:\n    assert True\n",
+            "tests/test_flip.py": _FLIP_TEST,
+        },
+    )
+
+
+def build_on(
+    repo: Path, ledger: Ledger, replies: list[str], *, capture: bool = False
+) -> RunnerBuild:
+    """Build a runner on an explicit repository with the given scripted replies."""
+    fake = FakeProvider(replies=replies)
+    llm = LlmClient(provider=fake, model="fake-model")
+    events: list[MissionEvent] = []
+    runner = MissionRunner(
+        repo,
+        ledger=ledger,
+        llm=llm,
+        emit=events.append if capture else None,
+    )
+    return RunnerBuild(runner=runner, fake=fake, events=events)
+
 
 class RunnerBuild(NamedTuple):
     """A runner wired to the scripted provider and, optionally, an event capture."""
@@ -85,20 +140,17 @@ def mission_repo(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
+def flipping_repo(tmp_path: Path) -> Path:
+    """A passing repository whose extra test skips until a marker file exists."""
+    return flipping_python_repo(tmp_path / "repo")
+
+
+@pytest.fixture
 def build_runner(mission_repo: Path, ledger: Ledger) -> Callable[..., RunnerBuild]:
     """Build a runner on the passing repo with the given scripted replies."""
 
     def build(replies: list[str], *, capture: bool = False) -> RunnerBuild:
-        fake = FakeProvider(replies=replies)
-        llm = LlmClient(provider=fake, model="fake-model")
-        events: list[MissionEvent] = []
-        runner = MissionRunner(
-            mission_repo,
-            ledger=ledger,
-            llm=llm,
-            emit=events.append if capture else None,
-        )
-        return RunnerBuild(runner=runner, fake=fake, events=events)
+        return build_on(mission_repo, ledger, replies, capture=capture)
 
     return build
 

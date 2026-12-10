@@ -65,6 +65,7 @@ _MISSION_KEYS = {
     "stop_reason",
     "steps",
     "receipt_path",
+    "cases",
 }
 
 

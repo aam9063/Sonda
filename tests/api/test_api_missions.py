@@ -45,6 +45,7 @@ _MISSION_KEYS = {
     "stop_reason",
     "steps",
     "receipt_path",
+    "cases",
 }
 
 
@@ -268,6 +269,26 @@ def test_approve_passes_the_gate_and_returns_the_mission(
     assert all(step["state"] == "passed" for step in approved["steps"])
     assert approved["receipt_path"] is not None
     assert Path(approved["receipt_path"]).is_file()
+
+
+def test_the_mission_payload_carries_the_behavior_cases(
+    passing_repo: Path, script_llm: Callable[..., None]
+) -> None:
+    client = _client(passing_repo)
+    payload = _start(client, script_llm)
+    script_llm([REPLY_PROPOSAL_SAFE])
+
+    approved = client.post(f"/api/missions/{payload['id']}/approve")
+
+    assert approved.status_code == 200, approved.text
+    body = approved.json()
+    record = json.loads(_mission_record(passing_repo, payload["id"]))
+    assert body["cases"] == record["mission"]["cases"]
+    assert {case["test"] for case in body["cases"]} == {
+        "tests/test_ok.py::test_ok",
+        "tests/test_characterisation.py::test_value_is_pinned",
+    }
+    assert body["cases"][0]["requested"] is False
 
 
 def test_approve_refuses_an_unknown_id(passing_repo: Path, script_llm: Callable[..., None]) -> None:
