@@ -24,7 +24,12 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import (
+    BaseModel,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+)
 
 from sonda.graph import RepositoryMap, build_map
 from sonda.history import analyze_history
@@ -33,11 +38,14 @@ from sonda.ledger import Ledger
 from sonda.llm import LlmClient, LlmResponse
 from sonda.missions.cases import (
     BehaviorCase,
+    BehaviorDiffRefusal,
     CaseOutcome,
     JunitSandbox,
     RunReport,
     build_cases,
     new_report_path,
+    parse_verbose_stdout,
+    reconcile,
 )
 from sonda.missions.receipt import write_receipt
 from sonda.missions.record import (
@@ -51,12 +59,13 @@ from sonda.missions.record import (
     record_dir,
     save_record,
 )
-from sonda.models import Claim
-from sonda.sandbox import AllowedCommand, Sandbox, SandboxError, slugify
+from sonda.models import Claim, Run
+from sonda.sandbox import EXCERPT_LIMIT, AllowedCommand, Sandbox, SandboxError, slugify
 from sonda.scan import scan_repository
 
 __all__ = [
     "BehaviorCase",
+    "BehaviorDiffRefusal",
     "Mission",
     "MissionError",
     "MissionEvent",
@@ -126,7 +135,11 @@ class Mission(BaseModel):
     """The full record of one mission, as the CLI and the API show it.
 
     ``cases`` holds the per-test behaviour diff of S9, with ids redacted (I-7);
-    it stays empty when no allowlisted command produced a per-test report.
+    it stays empty when no allowlisted command produced a per-test report, and
+    also when the two channels behind a side disagree: a refused table is a
+    first-class outcome, so ``cases_refusal`` says which side refused and why,
+    and stays None while the table was agreed by both channels. An empty
+    ``cases`` list without a refusal genuinely means no test was measured.
     """
 
     id: str
@@ -138,6 +151,21 @@ class Mission(BaseModel):
     steps: list[MissionStep] = Field(default_factory=list[MissionStep])
     receipt_path: str | None = None
     cases: list[BehaviorCase] = Field(default_factory=list[BehaviorCase])
+    cases_refusal: BehaviorDiffRefusal | None = None
+
+    @model_serializer(mode="wrap")
+    def _without_unset_refusal(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        """Serialize the refusal only when one exists.
+
+        A payload without a refusal keeps exactly the keys it always had, so
+        every client that reads ``cases`` keeps working unchanged; a refused
+        payload carries ``cases_refusal`` instead of implying that nothing
+        changed through an empty list.
+        """
+        payload = handler(self)
+        if payload.get("cases_refusal") is None:
+            payload.pop("cases_refusal", None)
+        return payload
 
 
 MissionRecord.model_rebuild()
@@ -354,6 +382,8 @@ class MissionRunner:
             self._stop(record, "sandbox_error", name="net", detail=_reason(error))
             return
         run_ids: list[str] = []
+        verbose: dict[str, CaseOutcome] = {}
+        verbose_truncated = False
         report = self._open_report(record)
         record.before_report = report
         report.begin_run()
@@ -364,6 +394,9 @@ class MissionRunner:
                 self._stop(record, "sandbox_error", name="net", detail=_reason(error))
                 return
             run_ids.append(run.id)
+            if _carries_the_report(run):
+                verbose = parse_verbose_stdout(run.stdout_excerpt)
+                verbose_truncated = _verbose_truncated(run)
             if run.exit_code != 0:
                 self._stop(
                     record,
@@ -375,6 +408,8 @@ class MissionRunner:
                     ),
                 )
                 return
+        record.evidence.before_verbose = verbose
+        record.evidence.before_verbose_truncated = verbose_truncated
         record.evidence.before_report = report.path.name
         record.evidence.before_report_started = report.started_at or 0.0
         self._record_claim(
@@ -430,7 +465,7 @@ class MissionRunner:
         call_id: str,
     ) -> None:
         self._begin(record, "behavior_diff")
-        before_cases = self._before_cases(record)
+        before = self._before_evidence(record)
         paths: list[Path] = []
         for edit in proposal.edits:
             path = _worktree_path(record.sandbox.worktree, edit.path)
@@ -456,6 +491,8 @@ class MissionRunner:
         report = self._open_report(record)
         report.begin_run()
         run_ids: list[str] = []
+        after_verbose: dict[str, CaseOutcome] = {}
+        after_truncated = False
         for command in record.sandbox.allowlist():
             try:
                 run = record.sandbox.run(command.argv)
@@ -463,6 +500,9 @@ class MissionRunner:
                 self._stop(record, "sandbox_error", name="behavior_diff", detail=_reason(error))
                 return
             run_ids.append(run.id)
+            if _carries_the_report(run):
+                after_verbose = parse_verbose_stdout(run.stdout_excerpt)
+                after_truncated = _verbose_truncated(run)
             if run.exit_code != 0:
                 self._stop(
                     record,
@@ -474,11 +514,22 @@ class MissionRunner:
                     ),
                 )
                 return
-        record.mission.cases = build_cases(
-            before_cases,
-            report.parse(),
-            [edit.path for edit in proposal.edits],
-        )
+        after = reconcile("after", report.parse(), after_verbose, verbose_truncated=after_truncated)
+        detail = "the suite stays green with the change applied"
+        if isinstance(before, BehaviorDiffRefusal):
+            record.mission.cases = []
+            record.mission.cases_refusal = before
+            detail = f"behaviour diff refused: {before.reason} ({before.side} side)"
+        elif isinstance(after, BehaviorDiffRefusal):
+            record.mission.cases = []
+            record.mission.cases_refusal = after
+            detail = f"behaviour diff refused: {after.reason} ({after.side} side)"
+        else:
+            record.mission.cases = build_cases(
+                before,
+                after,
+                [edit.path for edit in proposal.edits],
+            )
         self._record_claim(
             record,
             call_id=call_id,
@@ -488,7 +539,7 @@ class MissionRunner:
         self._finish(
             record,
             "behavior_diff",
-            detail="the suite stays green with the change applied",
+            detail=detail,
             next_state="receipt",
             run_ids=run_ids,
         )
@@ -662,19 +713,27 @@ class MissionRunner:
             sandbox.begin_report(report.path)
         return report
 
-    def _before_cases(self, record: _MissionRecord) -> dict[str, CaseOutcome]:
-        """The per-test outcomes of the run on the intact worktree.
+    def _before_evidence(
+        self, record: _MissionRecord
+    ) -> dict[str, CaseOutcome] | BehaviorDiffRefusal:
+        """The per-test outcomes of the run on the intact worktree, or its refusal.
 
         The report of the net run is read before any proposal edit is written,
-        and it counts only when the net run itself produced it. A later process
-        rebuilds the slot from the persisted record.
+        and it counts only when the net run itself produced it. Both channels
+        of the before side are attributed to that run: the report through its
+        modification time, the verbose outcomes as persisted when the run
+        finished, so a later process rebuilds the same evidence.
         """
         report = record.before_report
         if report is None:
             report = self._persisted_before_report(record)
-        if report is None:
-            return {}
-        return report.parse()
+        junit = report.parse() if report is not None else {}
+        return reconcile(
+            "before",
+            junit,
+            dict(record.evidence.before_verbose),
+            verbose_truncated=record.evidence.before_verbose_truncated,
+        )
 
     def _persisted_before_report(self, record: _MissionRecord) -> RunReport | None:
         """The before-side report slot, rebuilt from the persisted record."""
@@ -705,6 +764,20 @@ def _printed(excerpt: str) -> str:
         if stripped:
             return f"; it printed: {stripped}"
     return ""
+
+def _carries_the_report(run: Run) -> bool:
+    """Whether this run measured tests through the sandbox's junit flags."""
+    return any(argument.startswith("--junitxml=") for argument in run.argv)
+
+
+def _verbose_truncated(run: Run) -> bool:
+    """Whether the run's stored excerpt reached the cap, so its tail may be gone.
+
+    ``redact`` can inflate the text with markers, so reaching the cap is a
+    bound on what the channel can prove, never proof that something is hidden:
+    the refusal downstream says the channel was truncated, a machine limit.
+    """
+    return len(run.stdout_excerpt) >= EXCERPT_LIMIT
 
 
 def _reason(error: BaseException) -> str:

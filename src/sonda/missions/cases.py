@@ -1,20 +1,29 @@
-"""Per-test outcomes for the behaviour diff (S9), read from pytest's junit XML.
+"""Per-test outcomes for the behaviour diff (S9), read from two channels.
 
-pytest writes the report natively, so the sandbox's pytest commands gain
-``--junitxml`` and the XML is parsed with the standard library: no new
-dependency and no custom reporter. The report of a run lives outside the
-worktree, in the mission's record directory, under an unpredictable per-run
-name: proposal edits are contained to the worktree (I-4), so they can neither
-overwrite the report of the run before the change nor plant one for the run
-after it. A report counts as evidence only when the run itself produced it. An
-allowlisted command that is not pytest keeps its command-level result and
-contributes no cases. Test ids are redacted only when they are persisted (I-7),
-and a report that is missing or unreadable degrades to no cases instead of
-failing the mission.
+pytest writes the junit report natively and, with ``-v``, prints one line per
+test to stdout, so the sandbox's pytest commands gain both and the two are
+parsed with the standard library: no new dependency and no custom reporter.
+Each side of the table is built from the intersection of the two channels, and
+any disagreement refuses the whole table: refusal is a first-class outcome
+(``Mission.cases_refusal``), not an empty list, because a table of zero rows
+would read as "nothing changed", the opposite of the truth. This raises the
+cost of forging the table to keeping two channels in agreement; it is not
+unforgeable, and nothing in the UI may claim otherwise.
+
+The report of a run lives outside the worktree, in the mission's record
+directory, under an unpredictable per-run name: proposal edits are contained
+to the worktree (I-4), so they can neither overwrite the report of the run
+before the change nor plant one for the run after it. A report counts as
+evidence only when the run itself produced it. An allowlisted command that is
+not pytest keeps its command-level result and contributes no cases. Test ids
+are redacted on every channel before they are matched or persisted (I-7), and
+a report that is missing or unreadable degrades to no cases instead of failing
+the mission.
 """
 
 from __future__ import annotations
 
+import re
 import time
 import xml.etree.ElementTree as ET
 from collections.abc import Sequence
@@ -22,7 +31,7 @@ from pathlib import Path, PurePosixPath
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from sonda.ledger import Ledger
 from sonda.models.redact import redact
@@ -30,6 +39,7 @@ from sonda.sandbox import AllowedCommand, Sandbox
 
 __all__ = [
     "BehaviorCase",
+    "BehaviorDiffRefusal",
     "CaseOutcome",
     "JunitSandbox",
     "RunReport",
@@ -37,18 +47,62 @@ __all__ = [
     "junit_flags",
     "new_report_path",
     "parse_junit",
+    "parse_verbose_stdout",
+    "reconcile",
     "with_junit_report",
 ]
 
 JUNIT_FAMILY_FLAGS = ("-o", "junit_family=xunit1")
 """Flags pinned so every pytest reports the same junit family."""
 
+_VERBOSE_LINE = re.compile(
+    r"^(?P<test_id>.*::.*?)\s+(?P<keyword>PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b"
+)
+_VERBOSE_OUTCOMES: dict[str, CaseOutcome] = {
+    "PASSED": "passed",
+    "XPASS": "passed",
+    "FAILED": "failed",
+    "ERROR": "failed",
+    "SKIPPED": "skipped",
+    "XFAIL": "skipped",
+}
+
 CaseOutcome = Literal["passed", "failed", "skipped", "missing"]
+
+RefusalSide = Literal["before", "after"]
+RefusalReason = Literal[
+    "empty_channel", "presence_mismatch", "outcome_mismatch", "truncated_verbose"
+]
+
+
+class BehaviorDiffRefusal(BaseModel):
+    """Why the behaviour diff table was refused instead of shown (T10b).
+
+    Each side of the table is built from two independent channels, the junit
+    report pytest writes and the verbose outcomes of its stdout. Any
+    disagreement refuses the table and is recorded here, next to ``cases`` so
+    the API, the CLI ``--json`` and the receipt can all say why no table
+    exists. ``tests`` names the tests involved, already redacted (I-7). A
+    refusal raises the cost of forging the table to keeping two channels in
+    agreement; it does not make the table unforgeable. When the verbose
+    channel reached the excerpt cap, ``truncated_verbose`` names a machine
+    limit instead of accusing the channels of disagreeing; refusal and no
+    table either way.
+    """
+
+    side: RefusalSide
+    reason: RefusalReason
+    tests: list[str] = Field(default_factory=list[str])
 
 
 def junit_flags(report_path: Path) -> tuple[str, ...]:
-    """The pytest flags that aim the junit report of a run at ``report_path``."""
-    return (*JUNIT_FAMILY_FLAGS, f"--junitxml={report_path}")
+    """The pytest flags a measured run gains: the report path and verbose output.
+
+    ``-v`` makes pytest print one line per test to stdout, the second channel
+    behind a side of the behaviour table: the sandbox captures it in the run's
+    excerpt while the junit report is written separately.
+    """
+    return (*JUNIT_FAMILY_FLAGS, f"--junitxml={report_path}", "-v")
 
 
 def new_report_path(directory: Path) -> Path:
@@ -79,10 +133,11 @@ class RunReport:
     A report counts as evidence of a run only when that run produced it: its
     modification time must not predate the run's start, so a file planted
     before the run or left over from an earlier one is treated as absent, never
-    as evidence. Residual limit: the tested code shares the pytest process, so
-    code it runs can still find the report through ``sys.argv`` and overwrite
-    it during the run itself; closing that needs a reporter outside the tested
-    process.
+    as evidence. One of the two channels behind a side of the table; the other
+    is the run's verbose stdout, and :func:`reconcile` refuses the table when
+    the two disagree. Residual limit: forgeries from code running inside the
+    pytest process must keep both channels in agreement, which is a higher
+    cost, not an impossibility.
     """
 
     def __init__(self, path: Path, *, started_at: float | None = None) -> None:
@@ -145,10 +200,10 @@ def with_junit_report(command: AllowedCommand, report_path: Path | None) -> Allo
 def parse_junit(path: Path) -> dict[str, CaseOutcome]:
     """Map raw test id to outcome (``passed``, ``failed`` or ``skipped``).
 
-    The ids are left unredacted here so ``build_cases`` can match the two runs
-    by the same key; it redacts them right before they are persisted (I-7). A
-    missing or malformed report is an empty map, never an error: a run without
-    junit data simply contributes no cases.
+    The ids are left unredacted here so :func:`reconcile` can align this
+    channel with the verbose stdout by redacted id; a missing or malformed
+    report is an empty map, never an error: a run without junit data simply
+    contributes no cases (or refuses when the other channel is not empty).
     """
     try:
         # S314: a defusedxml dependency is out of scope here (T10); the report is
@@ -165,15 +220,82 @@ def parse_junit(path: Path) -> dict[str, CaseOutcome]:
     return results
 
 
+def parse_verbose_stdout(text: str) -> dict[str, CaseOutcome]:
+    """Map test id to outcome from pytest's verbose output lines.
+
+    The second channel behind a side of the behaviour table (T10b): with
+    ``-v`` pytest prints one line per test, the sandbox captures the output in
+    the run's excerpt and redacts it, so ids come back redacted here too.
+    Lines that name no test (the session header, the totals) are not evidence.
+    """
+    results: dict[str, CaseOutcome] = {}
+    for line in text.splitlines():
+        match = _VERBOSE_LINE.match(line.strip())
+        if match is None:
+            continue
+        outcome = _VERBOSE_OUTCOMES.get(match["keyword"])
+        if outcome is not None:
+            results[redact(match["test_id"])] = outcome
+    return results
+
+
+def reconcile(
+    side: RefusalSide,
+    junit: dict[str, CaseOutcome],
+    verbose: dict[str, CaseOutcome],
+    *,
+    verbose_truncated: bool = False,
+) -> dict[str, CaseOutcome] | BehaviorDiffRefusal:
+    """One side's outcomes where the two channels agree, a refusal otherwise.
+
+    The junit report and the verbose stdout are independent signals, so the
+    side counts only where they agree. A test present in one channel and not
+    in the other, two different outcomes for the same test, or one channel
+    empty while the other is not, refuses the table with its reason and the
+    redacted tests involved (I-7). Two empty channels agree on no evidence at
+    all, which is the degrade path where no allowlisted command measured
+    tests: no cases and no refusal.
+
+    A presence mismatch on a verbose channel that reached the sandbox's
+    excerpt cap is refused as ``truncated_verbose``: the missing tests may
+    have fallen off the end, which is a machine limit, not an accusation of a
+    forged channel. Either way no table exists.
+    """
+    junit_ids: dict[str, CaseOutcome] = {
+        redact(test_id): outcome for test_id, outcome in junit.items()
+    }
+    if not junit_ids and not verbose:
+        return {}
+    if not junit_ids or not verbose:
+        present = junit_ids or verbose
+        return BehaviorDiffRefusal(side=side, reason="empty_channel", tests=sorted(present))
+    if set(junit_ids) != set(verbose):
+        only_in_junit = sorted(set(junit_ids) - set(verbose))
+        if verbose_truncated:
+            return BehaviorDiffRefusal(side=side, reason="truncated_verbose", tests=only_in_junit)
+        only_in_verbose = sorted(set(verbose) - set(junit_ids))
+        return BehaviorDiffRefusal(
+            side=side, reason="presence_mismatch", tests=only_in_verbose + only_in_junit
+        )
+    disagreement = sorted(
+        test_id for test_id in junit_ids if junit_ids[test_id] != verbose[test_id]
+    )
+    if disagreement:
+        return BehaviorDiffRefusal(side=side, reason="outcome_mismatch", tests=disagreement)
+    return junit_ids
+
+
 def build_cases(
     before: dict[str, CaseOutcome],
     after: dict[str, CaseOutcome],
     proposed_paths: list[str],
 ) -> list[BehaviorCase]:
-    """Match the two runs by test id, in the order of the after run.
+    """Match the two runs by already-redacted test id, in the order of the after run.
 
     A test that ran before and not after keeps its row with ``after="missing"``:
-    a case the change made disappear must be shown, never dropped.
+    a case the change made disappear must be shown, never dropped. Ids arrive
+    redacted from both channels, and ``redact`` is applied once more here since
+    it is idempotent, so no raw id is ever persisted (I-7).
     ``requested`` is a heuristic that compares the test's file with the paths
     the model proposed to edit, so it is an ``inferred`` fact, never confirmed.
     """
