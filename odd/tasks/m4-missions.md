@@ -102,7 +102,10 @@ fixture.
 | T10b | S9 S10 S11 | feat/m4-mission-board, delegated writer | pending | done: the behaviour diff table cannot be forged by the proposal nor fabricated from nothing: reports live outside the worktree and are attributed to their run, a vanished test keeps its row (I-4, I-5, I-7); residual risk and follow-up in L17 |
 | T11 | S9 | feat/m4-mission-board, delegated writer | `da31d7e` | done: mission board over SSE with the gate and the editor link, command bar `Cmd+K` |
 | T11b | S9 | feat/m4-mission-board, delegated writer | `697cbb3`, `d056af2` | done: the behavior diff table over `cases`, and the editor link encoding the review caught |
-| T9 | S2 | feat/m4-mission-board | pending | Playwright acceptance on fixture-shop and Feature Map rows |
+| T9 | S2 | feat/m4-mission-board | `4f7bec6` | partial: red-net and command-bar acceptance green, Feature Map rows in; the green line waits on T13 |
+| T10b | S9 S10 | feat/m4-mission-board, delegated writer | `c039627` | done: the proposal can no longer forge either side of the table, no fabricated table on the degrade path, vanished tests keep a row |
+| T12 | S4 S10 | feat/m4-mission-board, inline | `dce23f4` | done: the sandbox resolves an allowlisted command through PATH, so a Windows `.cmd` shim can run (I-5) |
+| T13 | S2 | feat/m4-mission-board, delegated writer | `4780309` | done: the fixture can yield a green suite under the sandbox interpreter, trap cases intact |
 
 ## Log
 
@@ -569,3 +572,43 @@ tests/invariants -q` gives 175 passed (the 6 behaviour-case tests of T10 among t
 `uv run ruff check .` all checks passed; `uv run ruff format --check .` 113 files formatted;
 `uv run pyright` 0 errors; `uv run lint-imports` 3 contracts kept; `check_arch.py` and
 `check_text.py` ok.
+
+### L18
+
+What the verification layer caught after the reviews had already approved, which is the reason it exists.
+
+**The native review approved a table that could lie.** `review-02901ede26ba9dde` approved `b79376e` with four
+advisories, none of them this. The independent verifier then reproduced, by execution, four ways the model's
+own proposal could forge the behaviour diff while every allowlisted command exited 0: a second edit planting
+the junit report forged the before side, a proposal-authored `conftest.py` rewrote the report through
+`atexit` for the after side, a planted report on the degrade path fabricated a table out of nothing, and a
+rewritten test file made a row vanish instead of reading `missing`. Fixed in `c039627`: reports live in the
+mission record directory under a per-run random name, every side is attributed to the run that produced it, a
+report older than its run counts as absent, and the before side is parsed before any edit is written.
+
+The lesson to keep: an approved review is not evidence that the code is right, and a lens set told to look at
+the trust boundary still approved a forged table. The verifier's probes are the ones that found it.
+
+**A second rehearsal of the same failure, this time in the UI.** The e2e writer drove a red-net mission in a
+browser and the board showed the mission alive and without its stop reason while the record on disk was
+correct: the stream closed in the gap between two engine steps and a replayed event overwrote the terminal
+state. Fixed in `0c098b8`. Both failures share a shape: the UI or the table claimed something the runs did not
+prove.
+
+**The sandbox could not run a Windows shim at all.** With the fixture fixed, a mission still stopped with
+`could not run pnpm: [WinError 2]`, because `CreateProcess` resolves only names that already carry an
+executable extension and `pnpm` is a `.CMD` file. Fixed in `dce23f4`: the executable is resolved through
+`shutil.which` after the allowlist decides, and an unresolvable name is passed through unchanged so the error
+still names the approved command.
+
+**The fixture was broken as verification tooling**, which AGENTS.md section 2 puts ahead of feature work: the
+generated app needed `email-validator`, absent from the sandbox interpreter, and the derived allowlist carried
+an Angular command that cannot run outside a workspace. `4780309` fixes both while keeping every trap case that
+stack detection tests depend on.
+
+Review of the tail, `review-efe11a8fd1e799ba`, base `b3ca609`, 12 paths, 767 changed lines, tier high, lenses
+risk, resilience and reliability: **approved**, authority burned, seven advisories, six of them confirming the
+four fixes and one, `R4-005` (WARNING), stating the residual risk already documented here: a hostile
+`conftest.py` in the same pytest process can still reach the report through `sys.argv`. Every capture in this
+lineage was submitted one slot at a time after a transcription error corrupted a two-slot group: the opaque
+bindings are copied from fresh STATUS, never rebuilt by hand.
