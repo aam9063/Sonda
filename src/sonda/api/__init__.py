@@ -24,10 +24,12 @@ from pydantic import BaseModel, Field
 from sonda import gitio
 from sonda.graph import RepositoryMap, build_map
 from sonda.history import analyze_history
+from sonda.impact import ImpactReport, impact_of
 from sonda.ledger import Ledger
 from sonda.models import Claim, Freshness
 from sonda.scan import scan_repository
 from sonda.scan.rules import find_claims
+from sonda.trace import TracePath, trace_path
 from sonda.verify import VerifyReport, verify_ledger
 
 __all__ = ["DEFAULT_HOST", "DEFAULT_PORT", "VerifyResponse", "create_app", "resolve_static_dir"]
@@ -137,6 +139,16 @@ def create_app(
             report=report,
             freshness_counts={freshness: counts[freshness] for freshness in _FRESHNESS_ORDER},
         )
+
+    @app.get("/api/impact", response_model=ImpactReport)
+    def get_impact(target: str) -> ImpactReport:
+        repository_map, _ = current_state()
+        return impact_of(repository_map, target)
+
+    @app.get("/api/trace", response_model=TracePath)
+    def get_trace(entry: str) -> TracePath:
+        repository_map, claims = current_state()
+        return trace_path(root, repository_map, entry, claims=claims)
 
     static_dir = resolve_static_dir(ui_dir)
     if static_dir is not None:

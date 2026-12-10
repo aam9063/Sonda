@@ -53,5 +53,14 @@
   "view.table": "Tabla",
   "theme.label": "Tema",
   "theme.dark": "Oscuro",
-  "theme.light": "Claro"
+  "theme.light": "Claro",
+  "impact.title": "Impacto",
+  "impact.empty": "Elegí un nodo para ver qué se rompe si cambia",
+  "impact.direct": "dependientes directos",
+  "impact.indirect": "dependientes indirectos",
+  "impact.uncovered": "sin test que lo cubra",
+  "trace.title": "Trazado de vuelo",
+  "trace.empty": "Elegí un nodo para trazar hasta persistencia",
+  "trace.reaches": "llega a persistencia",
+  "trace.inferred": "salto inferido"
 }

@@ -166,3 +166,24 @@ def test_an_empty_source_tree_leaves_a_present_build_fresh(tmp_path: Path) -> No
     (tmp_path / "ui" / "src").mkdir(parents=True)
 
     assert hatch_build().ui_build_is_fresh(tmp_path) is True
+
+
+def test_the_hook_skips_editable_builds() -> None:
+    """An editable install is a developer loop and must never run pnpm."""
+    module = hatch_build()
+    hook = module.SondaUIBuildHook.__new__(module.SondaUIBuildHook)
+    hook.__dict__["target_name"] = "wheel"
+    hook.__dict__["root"] = str(ROOT)
+    called: list[bool] = []
+
+    def record_build(root: Path) -> Path:
+        called.append(True)
+        return root
+
+    module.ensure_built_ui = record_build
+
+    build_data: dict[str, Any] = {"editable": True, "force_include": {}}
+    hook.initialize("0.1.0", build_data)
+
+    assert called == []
+    assert build_data["force_include"] == {}

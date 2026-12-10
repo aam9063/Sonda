@@ -5,6 +5,8 @@ import { parseClaims } from "./api/claims";
 import type { Claim } from "./api/claims";
 import { request } from "./api/client";
 import { EvidencePanel, collectStaleNodeIds } from "./features/evidence";
+import { ImpactPanel } from "./features/impact";
+import { FlightTrace } from "./features/trace";
 import { parseRepositoryMap, Radar } from "./features/radar";
 import type { RadarMap } from "./features/radar";
 import { TableView, ViewToggle } from "./features/table-view";
@@ -46,6 +48,30 @@ export function App(): JSX.Element {
   const [mapState, setMapState] = useState<RadarMap | null | "error">(null);
   const [claims, setClaims] = useState<readonly Claim[]>([]);
   const [claimsVersion, setClaimsVersion] = useState(0);
+  const [panel, setPanel] = useState<"claim" | "impact" | "trace">("claim");
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      const target = event.target;
+      if (target instanceof HTMLElement && target.closest("input, textarea, select") !== null) {
+        return;
+      }
+      if (event.key === "i" || event.key === "I") {
+        event.preventDefault();
+        setPanel("impact");
+      } else if (event.key === "t" || event.key === "T") {
+        event.preventDefault();
+        setPanel("trace");
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -187,13 +213,54 @@ export function App(): JSX.Element {
               />
             )}
           </div>
-          <EvidencePanel
-            locale={locale}
-            nodePath={selectedPath}
-            onVerified={() => {
-              setClaimsVersion((version) => version + 1);
-            }}
-          />
+          <div className="flex flex-col gap-3">
+            <div className="flex gap-2" role="group" aria-label={translate(locale, "impact.title")}>
+              <button
+                aria-pressed={panel === "claim"}
+                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 aria-pressed:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
+                data-testid="view-evidence"
+                onClick={() => {
+                  setPanel("claim");
+                }}
+                type="button"
+              >
+                {translate(locale, "evidence.title")}
+              </button>
+              <button
+                aria-pressed={panel === "impact"}
+                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 aria-pressed:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
+                data-testid="view-impact"
+                onClick={() => {
+                  setPanel("impact");
+                }}
+                type="button"
+              >
+                {translate(locale, "impact.title")}
+              </button>
+              <button
+                aria-pressed={panel === "trace"}
+                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 aria-pressed:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
+                data-testid="view-trace"
+                onClick={() => {
+                  setPanel("trace");
+                }}
+                type="button"
+              >
+                {translate(locale, "trace.title")}
+              </button>
+            </div>
+            {panel === "claim" ? (
+              <EvidencePanel
+                locale={locale}
+                nodePath={selectedPath}
+                onVerified={() => {
+                  setClaimsVersion((version) => version + 1);
+                }}
+              />
+            ) : null}
+            {panel === "impact" ? <ImpactPanel locale={locale} target={selectedPath} /> : null}
+            {panel === "trace" ? <FlightTrace entry={selectedPath} locale={locale} /> : null}
+          </div>
         </div>
       </div>
     </main>

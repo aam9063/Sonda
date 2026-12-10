@@ -64,6 +64,33 @@ mapped to code and to a reproduction path.
 - `GET /api/map`, `GET /api/claims?node=`, `POST /api/verify`, bound to `127.0.0.1`.
 - Code location: `src/sonda/api/`.
 
+
+## Impact wave
+- What it is (user point of view): what breaks if this node changes, with the tests that cover it.
+- Sub-features: direct and indirect dependents, co-change partners, uncovered nodes.
+- How to reach it: select a node, then the Impact toggle or the `I` key.
+- Keyboard shortcuts: `I`.
+- Selectors for programmatic control: `impact-wave`, `impact-row` (plus `data-node-id`),
+  `impact-counts`, `impact-empty`, `impact-error`, `view-impact`.
+- Code location: `ui/src/features/impact/`, `src/sonda/impact/`.
+- Backend/API involved: `GET /api/impact?target=`, `sonda impact <target>`.
+- Known pitfalls: a node with no dependents is a real answer, not an error; co-change partners are
+  historical signals, not imports.
+
+## Flight trace
+- What it is (user point of view): the road from an entry point to persistence, with the hops that are
+  only inferred drawn discontinuous.
+- Sub-features: hop list with confidence, persistence flag, dead-end reason.
+- How to reach it: select a node, then the Flight trace toggle or the `T` key.
+- Keyboard shortcuts: `T`.
+- Selectors for programmatic control: `flight-trace`, `trace-hop`, `trace-hop-inferred` (with
+  `data-confidence="inferred"`), `trace-reaches`, `trace-empty`, `trace-error`, `view-trace`.
+- Code location: `ui/src/features/trace/`, `src/sonda/trace/`.
+- Backend/API involved: `GET /api/trace?entry=`, `sonda trace <route|command>`.
+- Known pitfalls: an injection hop is `inferred` by construction (the import proves the module, not
+  the wiring), so it must never be styled like a confirmed hop; a dead end returns its reason instead
+  of a partial path presented as complete.
+
 ## Seed entries still pending
 
 Impact wave, flight trace, command bar, mission board, behaviour diff, first-day tour and the landing
