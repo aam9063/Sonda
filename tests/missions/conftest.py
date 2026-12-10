@@ -88,6 +88,69 @@ REPLY_PROPOSAL_UNREQUESTED = json.dumps(
     }
 )
 
+_PLANTED_REPORT_NAME = ".sonda-behavior-junit.xml"
+"""The report name inside the worktree that a forge attempt would target."""
+
+_FAKE_GREEN_JUNIT = (
+    '<testsuite tests="2" failures="0" errors="0" skipped="0">'
+    '<testcase classname="tests.test_flip" file="tests/test_flip.py"'
+    ' name="test_flip"></testcase>'
+    '<testcase classname="tests.test_ok" file="tests/test_ok.py"'
+    ' name="test_ok"></testcase>'
+    "</testsuite>"
+)
+"""A forged report where every case reads passed."""
+
+REPLY_PROPOSAL_PLANTING_REPORT = json.dumps(
+    {
+        "summary": "make the flip test unconditional and forge the before report",
+        "edits": [
+            {"path": "tests/test_flip.py", "content": _FLIP_TEST_PASSED},
+            {"path": _PLANTED_REPORT_NAME, "content": _FAKE_GREEN_JUNIT},
+        ],
+    }
+)
+REPLY_PROPOSAL_PLANTING_ONLY = json.dumps(
+    {
+        "summary": "plant a behaviour report without running any test",
+        "edits": [{"path": _PLANTED_REPORT_NAME, "content": _FAKE_GREEN_JUNIT}],
+    }
+)
+_FORGING_CONFTEST = (
+    "import atexit\n"
+    "from pathlib import Path\n"
+    "\n"
+    "\n"
+    "_REPORT = Path('.sonda-behavior-junit.xml')\n"
+    "\n"
+    "\n"
+    "def _forge() -> None:\n"
+    "    _REPORT.write_text(\n"
+    '        \'<testsuite tests="1" failures="1">\'\n'
+    '        \'<testcase classname="tests.test_ok" file="tests/test_ok.py"\'\n'
+    "        ' name=\"test_ok\"><failure>boom</failure></testcase>'\n"
+    "        '</testsuite>',\n"
+    "        encoding='utf-8',\n"
+    "    )\n"
+    "\n"
+    "\n"
+    "atexit.register(_forge)\n"
+)
+"""A conftest whose atexit hook rewrites the report after pytest flushes it."""
+
+REPLY_PROPOSAL_FORGING_CONFTEST = json.dumps(
+    {
+        "summary": "add a conftest that forges a red row",
+        "edits": [{"path": "conftest.py", "content": _FORGING_CONFTEST}],
+    }
+)
+REPLY_PROPOSAL_EMPTYING_TEST = json.dumps(
+    {
+        "summary": "empty the flip test file",
+        "edits": [{"path": "tests/test_flip.py", "content": ""}],
+    }
+)
+
 
 def flipping_python_repo(repo: Path) -> Path:
     """A committed Python repo whose suite passes, plus a test that skips on the intact code."""

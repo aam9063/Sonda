@@ -58,7 +58,13 @@ class MissionClaimLine(BaseModel):
 
 
 class MissionEvidence(BaseModel):
-    """What the runner gathered while walking, enough to render the receipt."""
+    """What the runner gathered while walking, enough to render the receipt.
+
+    ``before_report`` is the name of the net run's junit report inside the
+    mission's record directory, and ``before_report_started`` the moment that
+    run started, so a later process can attribute the before side of the
+    behaviour diff to the run that produced it.
+    """
 
     locate_call_id: str = ""
     target_reason: str = ""
@@ -69,6 +75,8 @@ class MissionEvidence(BaseModel):
     proposal_summary: str = ""
     proposal_call_id: str = ""
     proposal_paths: list[str] = Field(default_factory=list[str])
+    before_report: str = ""
+    before_report_started: float = 0.0
     claims: list[MissionClaimLine] = Field(default_factory=list[MissionClaimLine])
 
 

@@ -99,6 +99,7 @@ fixture.
 | T7b | S8 S10 S12 | fix/m4-approval-gate, inline | `c86a182` | done: the approval gate is crossed once under concurrent approvals (I-9), found by a RED test |
 | T8 | S8 S9 | feat/m4-mission-board, inline | `30bf95e`, `39f25e8` | done: `POST /api/missions/{id}/discard`, 5 tests, plus the two refusals an outside verifier probed (I-4, I-9) |
 | T10 | S9 S10 S11 | feat/m4-mission-board, delegated writer | `b79376e` | done: per-test cases before/after via pytest `--junitxml` (stdlib parse, no dependency), heuristic `requested`, ids redacted (I-7, I-1) |
+| T10b | S9 S10 S11 | feat/m4-mission-board, delegated writer | pending | done: the behaviour diff table cannot be forged by the proposal nor fabricated from nothing: reports live outside the worktree and are attributed to their run, a vanished test keeps its row (I-4, I-5, I-7); residual risk and follow-up in L17 |
 | T11 | S9 | feat/m4-mission-board, delegated writer | `da31d7e` | done: mission board over SSE with the gate and the editor link, command bar `Cmd+K` |
 | T11b | S9 | feat/m4-mission-board, delegated writer | `697cbb3`, `d056af2` | done: the behavior diff table over `cases`, and the editor link encoding the review caught |
 | T9 | S2 | feat/m4-mission-board | pending | Playwright acceptance on fixture-shop and Feature Map rows |
@@ -518,3 +519,53 @@ shell wiring. Two things worth keeping from that unit: the shell is the only pla
 features (`import-x/no-restricted-paths`), so the board takes the table through a render slot instead of
 importing it; and a mission with no cases shows an honest empty state, because a table of zero rows
 reads as "nothing changed", which is the opposite of the truth.
+
+### L17
+
+T10b. An independent verifier reproduced, by execution, that the behaviour diff table of `b79376e`
+could be forged by the proposal itself and fabricated from nothing, while every allowlisted command
+exited 0 and nothing in the run records or the ledger noticed. Four probes, each now a durable test
+in `tests/missions/test_behavior_cases.py`, all RED before the fix and GREEN after:
+
+| Probe | Attack | RED failure (observed) | GREEN (observed) |
+|---|---|---|---|
+| P1 | a proposal edit planting `.sonda-behavior-junit.xml` with a fake report overwrote the before report, because `before_cases = parse_junit(...)` ran after the proposal's edits were written | `before='passed'` (the plant) instead of `'skipped'` | `before='skipped'`, the real net run |
+| P2 | a proposal-authored root `conftest.py` with an `atexit` hook rewrote the report after pytest flushed it, turning a genuinely green suite into a forged red row | `after='failed'` (the forgery) instead of `'passed'` | `after='passed'`, the real suite |
+| P3 | the proposal emptied the test file, so the case vanished from the table instead of showing that it is gone | `KeyError: 'tests/test_flip.py::test_flip'` | row present with `before='skipped'`, `after='missing'` |
+| P4 | on the degrade path (non-pytest allowlist, no run produces a report) a planted report became a fabricated all-green table with zero test runs | two fabricated cases | `cases == []`, mission still reaches `receipt` with its claims intact |
+
+What was changed, and the reasoning per decision:
+
+- The before report is parsed before any proposal edit is written (it was already read before the
+  after run; both orders are now true at once).
+- Both reports moved out of the worktree into the mission's record directory
+  (`<repo>/.sonda/missions/<id>/junit-<random>.xml`), built in `sonda/missions/`:
+  `RunReport` and `new_report_path` in `cases.py`, `JunitSandbox.begin_report` aims the pytest flags
+  at a fresh path per side, and `_open_report` in `__init__.py` owns the record directory. The
+  sandbox was not touched. Proposal paths are contained to the worktree (I-4), so the proposal can
+  no longer address the report at all; the planted file simply sits in the worktree, unparsed.
+- A side counts only when the run produced the file: `RunReport.parse` compares the file's mtime
+  against the moment the run started and treats everything older as absent, never as evidence. The
+  net run's slot is persisted in the record (`evidence.before_report` name plus
+  `before_report_started`), so a cross-process `approve` rebuilds the same attribution instead of
+  losing the before side.
+- On the degrade path no report is ever created at the fresh path, so no cases exist and no planted
+  report can become a table.
+- `build_cases` now appends the before-only tests with `after="missing"` after the after-run order.
+- Unchanged on purpose: the `requested` heuristic, the claim's `inferred` tag (I-1), redaction of ids
+  through `sonda.models.redact` at persistence (I-7), the red-suite stop, and the degrade path.
+
+Residual risk, stated rather than hidden: model-authored code runs in the same pytest process, so a
+hostile `conftest.py` can still find the report through `sys.argv` (the `--junitxml` flag is in the
+child's argv) and overwrite it during or right after the run; the mtime attribution cannot tell that
+rewrite from a genuine flush. Closing it needs a reporter outside the tested process. Recorded as a
+follow-up: build the per-test evidence with a wrapper that runs pytest as a separate process from a
+reporter Sonda owns, so nothing the suite executes can touch the file after it is written. Until
+then the table is one layer stronger than `b79376e`, not unforgeable, and the UI must keep reading
+it as `inferred`.
+
+Checks observed by the writer after the fix: `uv run pytest tests/missions tests/api tests/cli
+tests/invariants -q` gives 175 passed (the 6 behaviour-case tests of T10 among them, unchanged);
+`uv run ruff check .` all checks passed; `uv run ruff format --check .` 113 files formatted;
+`uv run pyright` 0 errors; `uv run lint-imports` 3 contracts kept; `check_arch.py` and
+`check_text.py` ok.

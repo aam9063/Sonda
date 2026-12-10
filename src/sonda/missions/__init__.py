@@ -32,11 +32,12 @@ from sonda.impact import impact_of
 from sonda.ledger import Ledger
 from sonda.llm import LlmClient, LlmResponse
 from sonda.missions.cases import (
-    JUNIT_REPORT_NAME,
     BehaviorCase,
+    CaseOutcome,
     JunitSandbox,
+    RunReport,
     build_cases,
-    parse_junit,
+    new_report_path,
 )
 from sonda.missions.receipt import write_receipt
 from sonda.missions.record import (
@@ -55,7 +56,6 @@ from sonda.sandbox import AllowedCommand, Sandbox, SandboxError, slugify
 from sonda.scan import scan_repository
 
 __all__ = [
-    "JUNIT_REPORT_NAME",
     "BehaviorCase",
     "Mission",
     "MissionError",
@@ -188,6 +188,7 @@ class _MissionRecord:
         self.seq = 0
         self.target = ""
         self.evidence = MissionEvidence()
+        self.before_report: RunReport | None = None
 
 
 class MissionRunner:
@@ -353,6 +354,9 @@ class MissionRunner:
             self._stop(record, "sandbox_error", name="net", detail=_reason(error))
             return
         run_ids: list[str] = []
+        report = self._open_report(record)
+        record.before_report = report
+        report.begin_run()
         for command in record.sandbox.allowlist():
             try:
                 run = record.sandbox.run(command.argv)
@@ -371,6 +375,8 @@ class MissionRunner:
                     ),
                 )
                 return
+        record.evidence.before_report = report.path.name
+        record.evidence.before_report_started = report.started_at or 0.0
         self._record_claim(
             record,
             call_id=answer.call_id,
@@ -424,6 +430,7 @@ class MissionRunner:
         call_id: str,
     ) -> None:
         self._begin(record, "behavior_diff")
+        before_cases = self._before_cases(record)
         paths: list[Path] = []
         for edit in proposal.edits:
             path = _worktree_path(record.sandbox.worktree, edit.path)
@@ -446,8 +453,8 @@ class MissionRunner:
             except OSError as error:
                 self._stop(record, "sandbox_error", name="behavior_diff", detail=_reason(error))
                 return
-        report = record.sandbox.worktree / JUNIT_REPORT_NAME
-        before_cases = parse_junit(report)
+        report = self._open_report(record)
+        report.begin_run()
         run_ids: list[str] = []
         for command in record.sandbox.allowlist():
             try:
@@ -469,7 +476,7 @@ class MissionRunner:
                 return
         record.mission.cases = build_cases(
             before_cases,
-            parse_junit(report),
+            report.parse(),
             [edit.path for edit in proposal.edits],
         )
         self._record_claim(
@@ -637,6 +644,54 @@ class MissionRunner:
                 runs=list(run_ids),
             )
         )
+
+    def _open_report(self, record: _MissionRecord) -> RunReport:
+        """Open the report slot of the coming runs, outside the worktree.
+
+        The path lives in the mission's record directory under an unpredictable
+        name: proposal edits are contained to the worktree (I-4), so they can
+        neither overwrite an existing report nor plant a fabricated one, and a
+        fresh name per run keeps an older report from standing in for a new
+        one.
+        """
+        directory = record_dir(self._repo, record.mission.id)
+        directory.mkdir(parents=True, exist_ok=True)
+        report = RunReport(new_report_path(directory))
+        sandbox = record.sandbox
+        if isinstance(sandbox, JunitSandbox):
+            sandbox.begin_report(report.path)
+        return report
+
+    def _before_cases(self, record: _MissionRecord) -> dict[str, CaseOutcome]:
+        """The per-test outcomes of the run on the intact worktree.
+
+        The report of the net run is read before any proposal edit is written,
+        and it counts only when the net run itself produced it. A later process
+        rebuilds the slot from the persisted record.
+        """
+        report = record.before_report
+        if report is None:
+            report = self._persisted_before_report(record)
+        if report is None:
+            return {}
+        return report.parse()
+
+    def _persisted_before_report(self, record: _MissionRecord) -> RunReport | None:
+        """The before-side report slot, rebuilt from the persisted record."""
+        evidence = record.evidence
+        if not evidence.before_report or evidence.before_report_started <= 0.0:
+            return None
+        path = _record_report_path(self._repo, record.mission.id, evidence.before_report)
+        if path is None:
+            return None
+        return RunReport(path, started_at=evidence.before_report_started)
+
+
+def _record_report_path(repo: Path, mission_id: str, name: str) -> Path | None:
+    """A persisted report name resolved inside the record dir, or None when unsafe."""
+    if not name or Path(name).is_absolute() or "/" in name or "\\" in name or ".." in name:
+        return None
+    return record_dir(repo, mission_id) / name
 
 
 def _reason(error: BaseException) -> str:
