@@ -77,17 +77,17 @@ fixture.
 
 ## Tasks
 
-| ID | Spec | Route | State |
-|---|---|---|---|
-| T1 | S4 S10 S11 | feat/m4-sandbox | `sandbox`: worktree on `sonda/<slug>`, allowlist, timeouts, cleanup, `Run` per command (I-4, I-5) |
-| T2 | S4 S10 S11 | feat/m4-sandbox | secret redaction before any LLM request and in `stdout_excerpt` (I-7), own commit and independent verifier |
-| T3 | S6 S10 S11 | feat/m4-missions | `llm` client with fake provider, schema-validated output, always `inferred` (I-1, I-7) |
-| T4 | S5 S10 | feat/m4-missions | `missions` state machine `locating → impact → net → proposal → behavior_diff → receipt`, stop on `red_net` (I-6) |
-| T5 | S5 S9 S10 | feat/m4-missions | mission receipt `receipt.md` and persisted mission record |
-| T6 | S7 | feat/m4-missions | `sonda mission "<intent>" [--until net\|proposal]` and `approve\|discard` with Rich and `--json` |
-| T7 | S8 S12 | feat/m4-mission-ui | `POST /api/missions`, `GET /api/missions/{id}/events` (SSE), `POST /api/missions/{id}/approve` |
-| T8 | S9 | feat/m4-mission-ui | mission board, behavior diff and command bar (`Cmd+K`) |
-| T9 | S2 | feat/m4-mission-ui | Playwright acceptance on fixture-shop and Feature Map rows |
+| ID | Spec | Route | Commit | State |
+|---|---|---|---|---|
+| T1 | S4 S10 S11 | feat/m4-sandbox, inline | `284dfa0`, `2a5415e` | done: worktree on `sonda/<slug>`, allowlist, timeouts, cleanup, `Run` per command (I-4, I-5) |
+| T2 | S4 S10 S11 | feat/m4-sandbox, inline | `ef0ac10`, `4e27dc4` | done: redaction of a run excerpt (I-7), independent verifier run |
+| T3 | S6 S10 S11 | feat/m4-sandbox, inline | `288d7bd` | done: `llm` client, schema-validated output, always `inferred` (I-1, I-7) |
+| T4 | S5 S10 | feat/m4-missions, delegated writer | pending | `missions` state machine with the approval gate and the `red_net` stop (I-6, I-9) |
+| T5 | S5 S9 S10 | feat/m4-missions | pending | mission receipt `receipt.md` and persisted mission record |
+| T6 | S7 | feat/m4-missions | pending | `sonda mission "<intent>" [--until net\|proposal]` and `approve\|discard` with Rich and `--json` |
+| T7 | S8 S12 | feat/m4-mission-ui | pending | `POST /api/missions`, `GET /api/missions/{id}/events` (SSE), `POST /api/missions/{id}/approve` |
+| T8 | S9 | feat/m4-mission-ui | pending | mission board, behavior diff and command bar (`Cmd+K`) |
+| T9 | S2 | feat/m4-mission-ui | pending | Playwright acceptance on fixture-shop and Feature Map rows |
 
 ## Log
 
@@ -118,3 +118,68 @@ State verified before planning, `origin/dev` at `9d2e97a`:
 - `tests/invariants/` covers I-1, I-2, I-3 and I-8 today. I-4 to I-7 and I-9 are new work here.
 - Subagent spawning works again in this session (the earlier `spawn pi ENOENT` is gone), so M4 can
   delegate writers where a delegation reason holds.
+
+### L4
+
+T1 (`sandbox`) and T2 (redaction) were written inline, because both are small enough to keep the
+whole contract in one head and the delegation triggers did not fire for them.
+
+RDD per work-unit commit, all assessed against the boundary `4de795d` and then `2a5415e`:
+
+| Commit | Unit | Tier | Review | Verifier |
+|---|---|---|---|---|
+| `284dfa0` | sandbox (I-4, I-5) | high (`process_boundary` plus an escalation on item 2) | approved, authority burned | found an I-4 blocker |
+| `2a5415e` | sandbox fix, own commit | covered by the same slice | n/a | n/a |
+| `ef0ac10` | redaction (I-7) | high (item 2) | approved, authority burned | found I-7 blockers |
+| `4e27dc4` | redaction fix, own commit | next slice | pending | n/a |
+
+What the two reviewers said, and what was done about it:
+
+- Advisory `R4-001` (ledger optional, so a run could be executed unrecorded) was real. `Sandbox`
+  now requires a ledger, which makes I-5 hold by construction.
+- Advisory `R3-002` (worktree paths with spaces) did not reproduce: `list_worktrees` splits on
+  lines, so a path with spaces is returned verbatim. Pinned with a test instead of changing code.
+- The advisory set also named three real redaction false negatives, now fixed in `4e27dc4`: a quoted
+  value was redacted only up to its first word, a bearer header lost its specific marker, and a
+  colon assignment came back with an equals sign.
+- A fourth false negative appeared while testing the llm client: the generic assignment rule ate
+  the marker a previous rule had written, so `token: <github token>` lost its name. Closed with a
+  lookahead and pinned.
+
+The two independent verifiers (BRIEF asks for one on `sandbox` and one on redaction) were the
+valuable part of this unit, because both found blockers the review had approved:
+
+- I-4 containment: a `mission_id` with `../..`, a `mission_id` holding an absolute path, and a
+  `.sonda/missions` that is a symlink to another directory all placed the worktree outside the
+  repository. Fixed in `d2dd126`: the id and the slug must be plain segments and the resolved
+  worktree path must stay inside the resolved repository. Re-probed by hand after the fix.
+- I-7 patterns: `KEY=` and `ENCRYPTION_KEY=` leaked because the rule had no bare `key` keyword,
+  `assert user.password == "hunter2"` leaked the value through pytest output, a bare Google and a
+  bare Stripe key were missed, `postgres://:pass@host` was missed, a private key block truncated
+  before its `END` line leaked its body, a token split across a newline leaked both halves, and
+  `token_type = "Bearer"` was mangled. Closed with tests in the next commit of this slice.
+
+Delegation, and why it changed mid-milestone: after the context backstop was signalled, the two
+verifier blockers were handed to two writers with disjoint surfaces (`src/sonda/sandbox/` and
+`src/sonda/models/redact.py`), and T4 was handed to a third writer with an explicit public contract
+so the CLI and the API can consume it without rework.
+
+### L5
+
+The slice `ef0ac10..994a97f` (redaction fixes, sandbox containment, llm client) went through its own
+native review with the risk, resilience and reliability lenses: approved, authority burned, four
+advisory findings, none blocking.
+
+Three of them are about the model client and are answered with a decision rather than code:
+
+- `R4-001` (a new connection per call) and `R4-003` (a fixed 60 second timeout): Sonda is local and
+  first, and a mission asks the model a handful of times, not thousands. A pooled client and a
+  configurable timeout are worth revisiting when M5 adds the tour and node explanations, which do
+  multiply the calls.
+- `R4-002` (no retry on a transient 5xx): deliberate. A retry spends the user's tokens without
+  telling them, and a failed model call is not a failure of the mission: the mission stops with a
+  reason the human can read. Silently retrying behind their back is the behaviour this product
+  exists to avoid.
+- `R3-001` (greedy `{...}` scan on a malformed answer): the answer is bounded by the provider's
+  max tokens and every response is validated by a schema right after, so the scan cost is not on a
+  path a user can feel. Kept simple on purpose.
