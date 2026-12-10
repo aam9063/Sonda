@@ -150,14 +150,26 @@ test.describe("a mission that ends with a receipt", () => {
     // the allowlisted suite inside a fresh worktree: one generous wait instead
     // of retries.
     const approve = page.getByTestId("mission-approve");
-    const stopReason = page.getByTestId("mission-stop-reason");
-    // Either the gate opens or the mission stopped. Waiting for both and
-    // failing with the recorded reason turns a silent timeout into a diagnosis.
-    await expect(approve.or(stopReason)).toBeVisible({ timeout: 180_000 });
-    if (await stopReason.isVisible()) {
-      throw new Error(`the mission stopped before the gate: ${await stopReason.innerText()}`);
+    // One locator only: the stop-reason element always exists, so `or` would
+    // resolve two nodes and trip strict mode. Poll the property we care about,
+    // and when the gate never opens fail with what the board recorded.
+    try {
+      await expect
+        .poll(async () => await approve.isDisabled(), { timeout: 180_000 })
+        .toBe(false);
+    } catch (waitFailure) {
+      const recorded: string[] = [];
+      for (const id of ["mission-stop-reason", "mission-error", "mission-receipt"]) {
+        const text = await page
+          .getByTestId(id)
+          .innerText()
+          .catch(() => "");
+        recorded.push(`${id}=${JSON.stringify(text.trim())}`);
+      }
+      throw new Error(
+        `the mission never reached the gate: ${recorded.join(" ")} after ${String(waitFailure)}`,
+      );
     }
-    await expect(approve).toBeEnabled();
     await expect(stepLocator(page, "locating")).toHaveAttribute("data-state", "passed");
     await expect(stepLocator(page, "impact")).toHaveAttribute("data-state", "passed");
     await expect(stepLocator(page, "net")).toHaveAttribute("data-state", "passed");
