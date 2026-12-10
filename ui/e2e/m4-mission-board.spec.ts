@@ -144,7 +144,17 @@ test.describe("a mission that ends with a receipt", () => {
     const token = Date.now().toString(36);
     const branch = `sonda/e2e-green-mission-${token}`;
     await page.getByTestId("mission-intent").fill(`e2e green mission ${token}`);
+    const started = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/missions") && response.request().method() === "POST",
+    );
     await page.getByTestId("mission-start").click();
+    // The start response carries every step with its detail, so a stop can be
+    // reported with the command that failed even when the board shows less.
+    const mission = (await (await started).json()) as {
+      state: string;
+      steps: { name: string; state: string; detail: string }[];
+    };
 
     // The engine walks the whole start synchronously inside the POST, running
     // the allowlisted suite inside a fresh worktree: one generous wait instead
@@ -166,28 +176,11 @@ test.describe("a mission that ends with a receipt", () => {
           .catch(() => "");
         recorded.push(`${id}=${JSON.stringify(text.trim())}`);
       }
-      // The board does not print a step's detail, but the record on disk has
-      // it: reading it turns "the mission stopped" into "this command failed".
-      const href = await page
-        .getByTestId("mission-open-editor")
-        .getAttribute("href")
-        .catch(() => null);
-      const worktree = href?.replace("vscode://file/", "");
-      let steps = "";
-      if (worktree) {
-        const recordPath = path.join(path.dirname(decodeURIComponent(worktree)), "mission.json");
-        if (existsSync(recordPath)) {
-          const parsed: unknown = JSON.parse(readFileSync(recordPath, "utf-8"));
-          const record = parsed as {
-            mission?: { steps?: { name: string; state: string; detail: string }[] };
-          };
-          steps = (record.mission?.steps ?? [])
-            .map((step) => `${step.name}=${step.state}: ${step.detail}`)
-            .join(" | ");
-        }
-      }
+      const steps = mission.steps
+        .map((step) => `${step.name}=${step.state}: ${step.detail}`)
+        .join(" | ");
       throw new Error(
-        `the mission never reached the gate: ${recorded.join(" ")} steps=${steps} after ${String(waitFailure)}`,
+        `the mission never reached the gate (state=${mission.state}): ${recorded.join(" ")} steps=${steps} after ${String(waitFailure)}`,
       );
     }
     await expect(stepLocator(page, "locating")).toHaveAttribute("data-state", "passed");
