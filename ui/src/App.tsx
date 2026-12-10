@@ -6,6 +6,7 @@ import type { Claim } from "./api/claims";
 import { request } from "./api/client";
 import { EvidencePanel, collectStaleNodeIds } from "./features/evidence";
 import { ImpactPanel } from "./features/impact";
+import { BehaviorDiff } from "./features/behavior-diff";
 import { CommandBar } from "./features/command-bar";
 import type { Command } from "./features/command-bar";
 import { MissionBoard } from "./features/missions";
@@ -284,7 +285,13 @@ export function App(): JSX.Element {
             {panel === "trace" ? <FlightTrace entry={selectedPath} locale={locale} /> : null}
           </div>
         </div>
-        <MissionBoard locale={locale} seed={missionSeed} />
+        <MissionBoard
+          locale={locale}
+          renderDiff={(cases) => (
+            <BehaviorDiff locale={locale} cases={cases} />
+          )}
+          seed={missionSeed}
+        />
         {commandOpen ? (
           <CommandBar
             locale={locale}

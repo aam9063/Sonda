@@ -2,7 +2,7 @@
 // camelCase out, unknown extra fields ignored, wrong shapes refused.
 import { describe, expect, it } from "vitest";
 
-import { parseMission, parseMissionEvent } from "./missions";
+import { MissionPayloadError, parseMission, parseMissionEvent } from "./missions";
 
 const MISSION = {
   id: "abc123",
@@ -82,5 +82,42 @@ describe("parseMissionEvent", () => {
 
   it("refuses a non numeric seq", () => {
     expect(() => parseMissionEvent({ ...EVENT, seq: "4" })).toThrow();
+  });
+});
+
+describe("parseMission cases", () => {
+  const WITH_CASES = {
+    ...MISSION,
+    cases: [
+      { test: "tests/test_x.py::test_y", before: "skipped", after: "passed", requested: true },
+      { test: "tests/test_x.py::test_z", before: "passed", after: "skipped", requested: false },
+    ],
+  };
+
+  it("converts every case to camelCase and keeps the outcomes", () => {
+    const mission = parseMission(WITH_CASES);
+    expect(mission.cases).toEqual([
+      { test: "tests/test_x.py::test_y", before: "skipped", after: "passed", requested: true },
+      { test: "tests/test_x.py::test_z", before: "passed", after: "skipped", requested: false },
+    ]);
+  });
+
+  it("treats a missing cases field as an empty list", () => {
+    expect(parseMission(MISSION).cases).toEqual([]);
+  });
+
+  it("refuses a case with an outcome it does not know", () => {
+    expect(() =>
+      parseMission({
+        ...MISSION,
+        cases: [{ test: "t.py::t", before: "flaky", after: "passed", requested: true }],
+      }),
+    ).toThrow(MissionPayloadError);
+  });
+
+  it("refuses a case that is not an object", () => {
+    expect(() => parseMission({ ...MISSION, cases: ["tests/test_x.py::test_y"] })).toThrow(
+      MissionPayloadError,
+    );
   });
 });

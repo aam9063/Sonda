@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { JSX, SyntheticEvent } from "react";
+import type { JSX, ReactNode, SyntheticEvent } from "react";
 
 import { approveMission, discardMission, startMission, streamMissionEvents } from "../../api/missions";
-import type { Mission, MissionState, MissionStepName, MissionStepStatus } from "../../api/missions";
+import type { BehaviorCase, Mission, MissionState, MissionStepName, MissionStepStatus } from "../../api/missions";
 import { ApiError } from "../../api/client";
 import { translate } from "../../i18n";
 import type { Locale, TranslationKey } from "../../i18n";
@@ -25,6 +25,13 @@ export interface MissionSeed {
 export interface MissionBoardProps {
   locale: Locale;
   seed: MissionSeed | null;
+  /**
+   * Slot the shell fills with the behaviour diff table of S9: features never
+   * import each other, so the board hands the cases over and keeps the data
+   * and the timing. It is called when the diff can exist, with the cases of
+   * the mission payload (an empty list for an honest empty state).
+   */
+  renderDiff?: (cases: readonly BehaviorCase[]) => ReactNode;
 }
 
 const STEP_NAME_KEYS: Record<MissionStepName, TranslationKey> = {
@@ -65,7 +72,7 @@ function missionErrorText(error: unknown): string {
   return error instanceof ApiError ? error.message : String(error);
 }
 
-export function MissionBoard({ locale, seed }: MissionBoardProps): JSX.Element {
+export function MissionBoard({ locale, seed, renderDiff }: MissionBoardProps): JSX.Element {
   const [intent, setIntent] = useState("");
   const [mission, setMission] = useState<Mission | null>(null);
   const [steps, setSteps] = useState<StepStates>(initialStepStates);
@@ -147,6 +154,13 @@ export function MissionBoard({ locale, seed }: MissionBoardProps): JSX.Element {
   const active = hasActiveStep(steps);
   const terminal = missionState !== null && isTerminal(missionState);
   const running = streamOpen && active && !terminal;
+  // The diff exists once the engine produced its cases: the step finished, or
+  // the mission payload already arrived at the receipt carrying them.
+  const showDiff =
+    renderDiff !== undefined &&
+    (missionState === "receipt" ||
+      steps["behavior_diff"] === "passed" ||
+      steps["behavior_diff"] === "failed");
 
   useEffect(
     () => () => {
@@ -315,6 +329,11 @@ export function MissionBoard({ locale, seed }: MissionBoardProps): JSX.Element {
               </a>
             ) : null}
           </div>
+          {showDiff ? (
+            <div className="mt-3" data-testid="mission-diff">
+              {renderDiff(mission.cases)}
+            </div>
+          ) : null}
         </div>
       ) : null}
       {error !== null ? (

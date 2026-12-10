@@ -37,6 +37,20 @@ export interface MissionStep {
   readonly runIds: readonly string[];
 }
 
+export type CaseOutcome = "passed" | "failed" | "skipped" | "missing";
+
+/**
+ * One test's outcome before and after the proposed change (S9). `requested`
+ * is a heuristic that compares the test's file with the paths the model
+ * proposed to edit, so the UI must present it as inferred, never confirmed.
+ */
+export interface BehaviorCase {
+  readonly test: string;
+  readonly before: CaseOutcome;
+  readonly after: CaseOutcome;
+  readonly requested: boolean;
+}
+
 export interface Mission {
   readonly id: string;
   readonly intent: string;
@@ -46,6 +60,7 @@ export interface Mission {
   readonly stopReason: string | null;
   readonly steps: readonly MissionStep[];
   readonly receiptPath: string | null;
+  readonly cases: readonly BehaviorCase[];
 }
 
 export interface MissionEvent {
@@ -93,6 +108,8 @@ const STEP_STATUSES: readonly MissionStepStatus[] = [
 ];
 
 const UNTIL_VALUES: readonly MissionUntil[] = ["net", "proposal", "receipt"];
+
+const CASE_OUTCOMES: readonly CaseOutcome[] = ["passed", "failed", "skipped", "missing"];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -151,6 +168,29 @@ function parseStep(value: unknown, field: string): MissionStep {
   };
 }
 
+function parseCase(value: unknown, field: string): BehaviorCase {
+  if (!isRecord(value)) {
+    throw new MissionPayloadError(`${field} must be an object`);
+  }
+  const requested = value["requested"];
+  if (typeof requested !== "boolean") {
+    throw new MissionPayloadError(`${field}.requested must be a boolean`);
+  }
+  return {
+    test: text(value["test"], `${field}.test`),
+    before: literal(value["before"], `${field}.before`, CASE_OUTCOMES),
+    after: literal(value["after"], `${field}.after`, CASE_OUTCOMES),
+    requested,
+  };
+}
+
+function parseCases(value: unknown, field: string): readonly BehaviorCase[] {
+  if (!Array.isArray(value)) {
+    throw new MissionPayloadError(`${field} must be an array`);
+  }
+  return value.map((item, index) => parseCase(item, `${field}[${String(index)}]`));
+}
+
 /** Validate the raw `Mission` JSON, throwing `MissionPayloadError` on any mismatch. */
 export function parseMission(payload: unknown): Mission {
   if (!isRecord(payload)) {
@@ -169,6 +209,10 @@ export function parseMission(payload: unknown): Mission {
     stopReason: optionalText(payload["stop_reason"], "stop_reason"),
     steps: steps.map((item, index) => parseStep(item, `steps[${String(index)}]`)),
     receiptPath: optionalText(payload["receipt_path"], "receipt_path"),
+    cases:
+      payload["cases"] === undefined
+        ? []
+        : parseCases(payload["cases"], "mission payload field \"cases\""),
   };
 }
 
