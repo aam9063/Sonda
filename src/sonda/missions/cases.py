@@ -256,10 +256,13 @@ def reconcile(
     all, which is the degrade path where no allowlisted command measured
     tests: no cases and no refusal.
 
-    A presence mismatch on a verbose channel that reached the sandbox's
-    excerpt cap is refused as ``truncated_verbose``: the missing tests may
-    have fallen off the end, which is a machine limit, not an accusation of a
-    forged channel. Either way no table exists.
+    An outcome mismatch on a test both channels can see is an accusation and
+    wins, because it is provable. A verbose channel that reached the sandbox's
+    excerpt cap refuses the side as ``truncated_verbose`` whatever the sets
+    say: a truncated channel cannot prove that a test is absent, so a report
+    trimmed to the visible set would otherwise produce a table of false
+    ``missing`` rows. There the reason names a machine limit, not a forgery,
+    and either way no table exists.
     """
     junit_ids: dict[str, CaseOutcome] = {
         redact(test_id): outcome for test_id, outcome in junit.items()
@@ -269,19 +272,27 @@ def reconcile(
     if not junit_ids or not verbose:
         present = junit_ids or verbose
         return BehaviorDiffRefusal(side=side, reason="empty_channel", tests=sorted(present))
-    if set(junit_ids) != set(verbose):
-        only_in_junit = sorted(set(junit_ids) - set(verbose))
-        if verbose_truncated:
-            return BehaviorDiffRefusal(side=side, reason="truncated_verbose", tests=only_in_junit)
-        only_in_verbose = sorted(set(verbose) - set(junit_ids))
-        return BehaviorDiffRefusal(
-            side=side, reason="presence_mismatch", tests=only_in_verbose + only_in_junit
-        )
     disagreement = sorted(
-        test_id for test_id in junit_ids if junit_ids[test_id] != verbose[test_id]
+        test_id
+        for test_id in set(junit_ids) & set(verbose)
+        if junit_ids[test_id] != verbose[test_id]
     )
     if disagreement:
         return BehaviorDiffRefusal(side=side, reason="outcome_mismatch", tests=disagreement)
+    if verbose_truncated:
+        # A channel that hit its cap cannot prove that a test is absent, since
+        # the test may have fallen off the end. Refusing here is what stops a
+        # report trimmed to the visible set from producing a table full of
+        # false "missing" rows.
+        return BehaviorDiffRefusal(
+            side=side, reason="truncated_verbose", tests=sorted(set(junit_ids) ^ set(verbose))
+        )
+    if set(junit_ids) != set(verbose):
+        return BehaviorDiffRefusal(
+            side=side,
+            reason="presence_mismatch",
+            tests=sorted(set(junit_ids) ^ set(verbose)),
+        )
     return junit_ids
 
 
