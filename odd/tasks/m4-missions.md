@@ -100,7 +100,7 @@ fixture.
 | T8 | S8 S9 | feat/m4-mission-board, inline | `30bf95e`, `39f25e8` | done: `POST /api/missions/{id}/discard`, 5 tests, plus the two refusals an outside verifier probed (I-4, I-9) |
 | T10 | S9 S10 S11 | feat/m4-mission-board, delegated writer | `b79376e` | done: per-test cases before/after via pytest `--junitxml` (stdlib parse, no dependency), heuristic `requested`, ids redacted (I-7, I-1) |
 | T11 | S9 | feat/m4-mission-board, delegated writer | `da31d7e` | done: mission board over SSE with the gate and the editor link, command bar `Cmd+K` |
-| T11b | S9 | feat/m4-mission-board, delegated writer | pending | UI: the behavior diff table over `cases` |
+| T11b | S9 | feat/m4-mission-board, delegated writer | `697cbb3`, `d056af2` | done: the behavior diff table over `cases`, and the editor link encoding the review caught |
 | T9 | S2 | feat/m4-mission-board | pending | Playwright acceptance on fixture-shop and Feature Map rows |
 
 ## Log
@@ -488,3 +488,33 @@ so a cross-process approve would run pytest without the junit flags and re-parse
 as the after side, which would show every case green. It builds a `JunitSandbox` now, and a test pins
 a skipped-to-passed case across a second runner. That is the failure this milestone has to fear most:
 green evidence about code that never ran, the same class as the bytecode defect in L7.
+
+### L16
+
+The slice `da31d7e..ac20b6c` (22 paths, 1903 changed lines) went through one consolidated native review,
+`review-02901ede26ba9dde`, base `30bf95e`, tier **high** after the parent escalated item 1, lenses risk,
+resilience and reliability. Result: **approved**, authority burned. Four advisory findings, none
+blocking, relayed verbatim to Albert:
+
+| Id | Lens | Location | Claim |
+|---|---|---|---|
+| R1-001 | risk | `src/sonda/missions/cases.py:58` | standard-library XML parsing without defusedxml, a theoretical XXE surface if the worktree or the pytest generator is compromised |
+| R1-002 | risk | `ui/src/features/missions/model.ts:97` | `encodeURI` leaves `:`, `?` and `#` alone, so a worktree path holding one produces a malformed `vscode://` URI |
+| R3-001 | reliability | `src/sonda/missions/cases.py:58` | the same XML finding seen by the reliability lens: isolation instead of strict parser guards |
+| R3-002 | reliability | `ui/src/api/missions.ts:233` | an `EventSource` reconnection can make the stream state diverge briefly before `onerror` fires |
+
+What was done with them:
+
+- `R1-001` and `R3-001` are one finding and are the decision already taken in T10: `defusedxml` is a new
+  dependency and the report is written by the engine's own pytest inside the worktree, so the risk is
+  accepted and documented in the `noqa` with its reason. Revisit if Sonda ever runs suites of hostile
+  repositories with more surface.
+- `R1-002` was real and is fixed in `d056af2`: every path segment is encoded on its own and the drive
+  letter keeps its colon. Two tests pin it, and both fail on the previous code.
+- `R3-002` is cosmetic: a brief state flicker while the stream reconnects. Recorded here, no code.
+
+T11b was written by a delegated writer with `ui/src/features/behavior-diff/` plus the parser and the
+shell wiring. Two things worth keeping from that unit: the shell is the only place allowed to compose
+features (`import-x/no-restricted-paths`), so the board takes the table through a render slot instead of
+importing it; and a mission with no cases shows an honest empty state, because a table of zero rows
+reads as "nothing changed", which is the opposite of the truth.
