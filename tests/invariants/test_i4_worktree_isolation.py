@@ -57,3 +57,15 @@ def test_a_mission_cannot_run_a_history_or_shell_command(
 
     with pytest.raises(SandboxViolationError):
         sandbox.run(argv)
+
+
+def test_an_absolute_mission_id_is_refused_at_the_invariant_level(
+    sandbox_repo: Path, tmp_path: Path
+) -> None:
+    sandbox = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"))
+
+    with pytest.raises(SandboxViolationError):
+        sandbox.create(mission_id=str(tmp_path / "escape"), slug="add-user-phone")
+
+    assert not (tmp_path / "escape").exists()
+    assert make_fixture.git(sandbox_repo, "branch", "--list", "sonda/add-user-phone").strip() == ""

@@ -52,6 +52,20 @@ longer than this window, and no byte past the excerpt limit is ever stored.
 """
 _SLUG_LIMIT = 40
 _SLUG_FALLBACK = "mission"
+_SLUG_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
+
+_MISSION_ID_ERROR = (
+    "the mission id must not be empty and must be a single plain "
+    "path segment: no path separators and no '..'"
+)
+_SLUG_ERROR = (
+    "the slug must match [a-z0-9][a-z0-9-]* so the mission branch is "
+    "sonda/<slug>: it may not contain separators, options or a ref name"
+)
+_CONTAINMENT_ERROR = (
+    "the mission worktree path resolves outside the repository, so creating "
+    "it would break isolation (I-4); check for symlinks under .sonda"
+)
 
 _ALLOWLIST_ERROR = "a mission only runs commands derived from the detected stack"
 
@@ -174,8 +188,13 @@ class Sandbox:
         if self._worktree is not None:
             message = f"the sandbox already owns the worktree at {self._worktree}"
             raise SandboxViolationError(message)
-        branch = f"sonda/{slug}" if not slug.startswith("sonda/") else slug
-        worktree = self._repo / ".sonda" / "missions" / mission_id / "worktree"
+        self._validate_mission_id(mission_id)
+        self._validate_slug(slug)
+        root = self._repo.resolve()
+        worktree = (root / ".sonda" / "missions" / mission_id / "worktree").resolve()
+        if not worktree.is_relative_to(root):
+            raise SandboxViolationError(_CONTAINMENT_ERROR)
+        branch = f"sonda/{slug}"
         try:
             add_worktree(self._repo, worktree, branch)
         except Exception as error:
@@ -183,6 +202,27 @@ class Sandbox:
         self._worktree = worktree
         self._branch = branch
         return worktree
+
+    def _validate_mission_id(self, mission_id: str) -> None:
+        """Refuse any mission id that is not one plain path segment.
+
+        The structural check below resolves the final path and would already
+        catch an escaping id; this validation exists for a clear message and as
+        defence in depth (I-4).
+        """
+        if (
+            not mission_id
+            or Path(mission_id).is_absolute()
+            or "/" in mission_id
+            or "\\" in mission_id
+            or ".." in mission_id
+        ):
+            raise SandboxViolationError(_MISSION_ID_ERROR)
+
+    def _validate_slug(self, slug: str) -> None:
+        """Refuse any slug that is not a plain branch segment of `sonda/<slug>`."""
+        if _SLUG_PATTERN.fullmatch(slug) is None:
+            raise SandboxViolationError(_SLUG_ERROR)
 
     def run(self, argv: Sequence[str], *, timeout_s: float = 120.0) -> Run:
         """Run one allowlisted command in the worktree and record it as a `Run`.

@@ -181,3 +181,50 @@ def test_the_stored_excerpt_is_redacted_in_the_ledger(leaky_repo: Path, tmp_path
 
     assert len(stored) == 1
     assert "ghp_0123456789abcdefghijklmnopqrstuvwxyz" not in stored[0].stdout_excerpt
+
+
+def test_create_refuses_a_mission_id_that_leaves_the_repo(
+    sandbox_repo: Path, tmp_path: Path
+) -> None:
+    sandbox = _sandbox(sandbox_repo, tmp_path)
+
+    with pytest.raises(SandboxViolationError):
+        sandbox.create(mission_id="../../../escape", slug="add-user-phone")
+
+
+def test_create_refuses_an_absolute_mission_id(sandbox_repo: Path, tmp_path: Path) -> None:
+    sandbox = _sandbox(sandbox_repo, tmp_path)
+
+    with pytest.raises(SandboxViolationError):
+        sandbox.create(mission_id=str(tmp_path / "escape"), slug="add-user-phone")
+
+
+def test_create_refuses_a_slug_that_is_not_a_branch_name(
+    sandbox_repo: Path, tmp_path: Path
+) -> None:
+    sandbox = _sandbox(sandbox_repo, tmp_path)
+
+    with pytest.raises(SandboxViolationError):
+        sandbox.create(mission_id="m1", slug="--force")
+
+
+def test_create_refuses_a_worktree_path_redirected_by_a_symlink(
+    sandbox_repo: Path, tmp_path: Path
+) -> None:
+    (sandbox_repo / ".sonda").mkdir()
+    try:
+        (sandbox_repo / ".sonda" / "missions").symlink_to(tmp_path, target_is_directory=True)
+    except OSError:  # pragma: no cover - needs a privilege this platform may not grant
+        pytest.skip("symlinks are not permitted here")
+    sandbox = _sandbox(sandbox_repo, tmp_path)
+
+    with pytest.raises(SandboxViolationError):
+        sandbox.create(mission_id="m-1", slug="add-user-phone")
+
+
+def test_the_created_worktree_stays_inside_the_repo(sandbox_repo: Path, tmp_path: Path) -> None:
+    sandbox = _sandbox(sandbox_repo, tmp_path)
+
+    worktree = sandbox.create(mission_id="m-1", slug="add-user-phone")
+
+    assert worktree.resolve().is_relative_to(sandbox_repo.resolve())
