@@ -60,3 +60,19 @@ def slow_python_repo(repo: Path) -> Path:
             "tests/test_slow.py": ("import time\n\ndef test_slow() -> None:\n    time.sleep(30)\n"),
         },
     )
+
+
+def leaky_python_repo(repo: Path) -> Path:
+    """A Python repository whose failing suite prints a credential."""
+    return build_repo(
+        repo,
+        {
+            "README.md": "# Leaky fixture\n",
+            "pyproject.toml": _PYPROJECT,
+            "tests/test_leak.py": (
+                "def test_leak() -> None:\n"
+                '    print("token ghp_0123456789abcdefghijklmnopqrstuvwxyz")\n'
+                "    assert False\n"
+            ),
+        },
+    )

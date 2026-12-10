@@ -25,3 +25,9 @@ def failing_repo(tmp_path: Path) -> Iterator[Path]:
 def slow_repo(tmp_path: Path) -> Iterator[Path]:
     """A committed Python repository whose suite outlives a short timeout."""
     yield support_repos.slow_python_repo(tmp_path / "slow")
+
+
+@pytest.fixture
+def leaky_repo(tmp_path: Path) -> Iterator[Path]:
+    """A committed Python repository whose failing suite prints a credential."""
+    yield support_repos.leaky_python_repo(tmp_path / "leaky")

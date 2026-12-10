@@ -159,3 +159,25 @@ def test_run_before_create_is_refused(sandbox_repo: Path, tmp_path: Path) -> Non
 
     with pytest.raises(SandboxViolationError):
         sandbox.run(("pytest",))
+
+
+def test_the_recorded_excerpt_never_carries_a_secret(leaky_repo: Path, tmp_path: Path) -> None:
+    sandbox = _sandbox(leaky_repo, tmp_path)
+    sandbox.create(mission_id="m1", slug="add-user-phone")
+
+    run = sandbox.run(("pytest",))
+
+    assert "ghp_0123456789abcdefghijklmnopqrstuvwxyz" not in run.stdout_excerpt
+    assert "[redacted:github-token]" in run.stdout_excerpt
+
+
+def test_the_stored_excerpt_is_redacted_in_the_ledger(leaky_repo: Path, tmp_path: Path) -> None:
+    sandbox = _sandbox(leaky_repo, tmp_path)
+    sandbox.create(mission_id="m1", slug="add-user-phone")
+    sandbox.run(("pytest",))
+
+    with Ledger(tmp_path / "ledger.sqlite") as ledger:
+        stored = ledger.list_runs()
+
+    assert len(stored) == 1
+    assert "ghp_0123456789abcdefghijklmnopqrstuvwxyz" not in stored[0].stdout_excerpt

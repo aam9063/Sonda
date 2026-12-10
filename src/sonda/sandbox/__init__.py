@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from sonda.gitio import add_worktree, remove_worktree
 from sonda.ledger import Ledger
 from sonda.models import Run
+from sonda.models.redact import redact
 from sonda.scan import StackDetection, detect_stack
 
 __all__ = [
@@ -231,7 +232,7 @@ class Sandbox:
             cwd=str(self.worktree),
             exit_code=exit_code,
             stdout_sha256=hashlib.sha256(stdout.encode("utf-8")).hexdigest(),
-            stdout_excerpt=stdout[:_EXCERPT_LIMIT],
+            stdout_excerpt=redact(stdout)[:_EXCERPT_LIMIT],
             duration_ms=duration_ms,
             started_at=started_at,
         )
