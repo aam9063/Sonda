@@ -7,7 +7,17 @@ from pathlib import Path
 import pytest
 
 from scripts import make_fixture
-from sonda.gitio import GitError, changed_paths, head_commit, is_git_repository, ls_files
+from sonda.gitio import (
+    GitError,
+    add_worktree,
+    changed_paths,
+    current_branch,
+    head_commit,
+    is_git_repository,
+    list_worktrees,
+    ls_files,
+    remove_worktree,
+)
 
 
 def test_is_git_repository_true_for_repo_root(small_repo: Path) -> None:
@@ -55,3 +65,22 @@ def test_changed_paths_reports_tracked_untracked_and_drift(small_repo: Path) -> 
 
 def test_changed_paths_is_empty_on_a_clean_repository(small_repo: Path) -> None:
     assert changed_paths(small_repo) == set()
+
+
+def test_worktree_paths_with_spaces_are_listed_verbatim(small_repo: Path, tmp_path: Path) -> None:
+    target = tmp_path / "a dir" / "linked worktree"
+
+    add_worktree(small_repo, target, "sonda/space-check")
+
+    assert target in list_worktrees(small_repo)
+    assert current_branch(target) == "sonda/space-check"
+
+
+def test_removing_a_worktree_keeps_its_branch(small_repo: Path, tmp_path: Path) -> None:
+    target = tmp_path / "linked"
+    add_worktree(small_repo, target, "sonda/keep-me")
+
+    remove_worktree(small_repo, target)
+
+    assert target not in list_worktrees(small_repo)
+    assert "sonda/keep-me" in make_fixture.git(small_repo, "branch", "--list", "sonda/keep-me")

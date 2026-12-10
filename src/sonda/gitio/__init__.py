@@ -18,11 +18,15 @@ __all__ = [
     "CommitStat",
     "FileStat",
     "GitError",
+    "add_worktree",
     "changed_paths",
+    "current_branch",
     "head_commit",
     "is_git_repository",
+    "list_worktrees",
     "log_numstat",
     "ls_files",
+    "remove_worktree",
 ]
 
 
@@ -86,6 +90,36 @@ def changed_paths(repo: Path, base_ref: str = "HEAD") -> set[str]:
             index += 1
     changed.update(path for path in diff.split("\x00") if path)
     return changed
+
+
+def current_branch(repo: Path) -> str:
+    """Return the checked out branch name of the working tree at ``repo``."""
+    return _run_git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip()
+
+
+def add_worktree(repo: Path, path: Path, branch: str, start: str = "HEAD") -> None:
+    """Check ``branch`` out into a new linked worktree at ``path``.
+
+    The branch is created from ``start``, so the main working tree keeps its own
+    branch and index untouched.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _run_git(repo, "worktree", "add", "--quiet", "-b", branch, str(path), start)
+
+
+def remove_worktree(repo: Path, path: Path) -> None:
+    """Remove the linked worktree at ``path``, keeping its branch."""
+    _run_git(repo, "worktree", "remove", "--force", str(path))
+
+
+def list_worktrees(repo: Path) -> list[Path]:
+    """Return the paths of every worktree linked to ``repo``, main one included."""
+    output = _run_git(repo, "worktree", "list", "--porcelain")
+    paths: list[Path] = []
+    for line in output.splitlines():
+        if line.startswith("worktree "):
+            paths.append(Path(line.removeprefix("worktree ")))
+    return paths
 
 
 def ls_files(repo: Path) -> list[str]:
