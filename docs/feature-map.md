@@ -58,7 +58,25 @@ mapped to code and to a reproduction path.
 - `sonda open [PATH]` with `--port`, `--no-browser`, `--json`, `--ui-dir`: scan when needed and serve the radar on
   `127.0.0.1:7777`. `--ui-dir <path>` serves that directory as the UI instead of the packaged one; it must contain
   `index.html` and never changes the loopback bind.
+- `sonda impact <path|symbol>` with `--json`: the blast radius of a node, direct and indirect dependents with their
+  distance, co-change partners, the tests that cover each node and the nodes no test covers.
+- `sonda trace <route|command>` with `--json`: the flight path from an entry point to persistence; a hop wired by
+  dependency injection is reported `inferred` and drawn discontinuous.
+- `sonda mission "<intent>"` with `--until net|proposal|receipt`, `--json`, `--no-llm`: run a mission, one line per
+  step, stopping at the approval gate. `sonda mission approve <id>` and `sonda mission discard <id>` are the only way
+  past that gate. Missions need a model provider, so `--no-llm` refuses instead of running half a mission. The receipt
+  is written to `.sonda/missions/<id>/receipt.md` and the record to `.sonda/missions/<id>/mission.json`.
 - Code location: `src/sonda/cli/`.
+
+## Mission record and receipt
+- What it is (user point of view): a mission survives its process, and a finished one leaves a document a person reads
+  before keeping the change.
+- How to reach it: `sonda mission "<intent>"`, then `sonda mission approve <id>` in any later process.
+- Data: `.sonda/missions/<id>/mission.json` (state, steps, evidence) and `.sonda/missions/<id>/receipt.md`
+  (redacted markdown quoting every claim with its tag and basis).
+- Code location: `src/sonda/missions/` (`record.py`, `receipt.py`).
+- Known pitfalls: the receipt is redacted as a whole document before it is written; a mission whose worktree is gone
+  refuses to continue instead of pretending.
 
 ## API
 - `GET /api/map`, `GET /api/claims?node=`, `POST /api/verify`, bound to `127.0.0.1`.

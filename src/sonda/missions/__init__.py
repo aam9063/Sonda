@@ -9,9 +9,11 @@ only by `MissionRunner.approve`, which lives on no machine surface (I-9).
 
 Everything the model produces is written inside the worktree, and any model
 output recorded as evidence goes through the ledger with an `llm:` basis and
-the `inferred` tag (I-1); the ledger itself refuses anything else. The registry
-of missions lives in memory for this unit: the receipt file and the persisted
-record are later units of milestone M4.
+the `inferred` tag (I-1); the ledger itself refuses anything else. Every
+transition is persisted to `<repo>/.sonda/missions/<id>/mission.json` and a
+mission that reaches `receipt` gets `receipt.md` in the same directory, redacted
+before it is written (I-7). A later runner reloads the record, and `approve`
+or `discard` refuse with a clear error when the mission cannot be continued.
 """
 
 from __future__ import annotations
@@ -29,6 +31,18 @@ from sonda.history import analyze_history
 from sonda.impact import impact_of
 from sonda.ledger import Ledger
 from sonda.llm import LlmClient, LlmResponse
+from sonda.missions.receipt import write_receipt
+from sonda.missions.record import (
+    MissionClaimLine,
+    MissionEvidence,
+    MissionRecord,
+    MissionRecordError,
+    MissionUntil,
+    UnknownMissionError,
+    load_record,
+    record_dir,
+    save_record,
+)
 from sonda.models import Claim
 from sonda.sandbox import Sandbox, SandboxError, slugify
 from sonda.scan import scan_repository
@@ -41,6 +55,7 @@ __all__ = [
     "MissionState",
     "MissionStep",
     "MissionStepName",
+    "MissionUntil",
 ]
 
 MissionState = Literal[
@@ -55,7 +70,6 @@ MissionState = Literal[
 ]
 MissionStepName = Literal["locating", "impact", "net", "proposal", "behavior_diff", "receipt"]
 StepStatus = Literal["pending", "running", "passed", "failed", "waiting_approval"]
-MissionUntil = Literal["net", "proposal", "receipt"]
 
 _STEP_ORDER: tuple[MissionStepName, ...] = (
     "locating",
@@ -109,6 +123,10 @@ class Mission(BaseModel):
     worktree: str = ""
     stop_reason: str | None = None
     steps: list[MissionStep] = Field(default_factory=list[MissionStep])
+    receipt_path: str | None = None
+
+
+MissionRecord.model_rebuild()
 
 
 class _LocateAnswer(BaseModel):
@@ -149,14 +167,13 @@ class _MissionRecord:
         *,
         until: MissionUntil,
         sandbox: Sandbox,
-        repository_map: RepositoryMap,
     ) -> None:
         self.mission = mission
-        self.until = until
+        self.until: MissionUntil = until
         self.sandbox = sandbox
-        self.repository_map = repository_map
         self.seq = 0
         self.target = ""
+        self.evidence = MissionEvidence()
 
 
 class MissionRunner:
@@ -193,22 +210,17 @@ class MissionRunner:
         worktree = sandbox.create(mission_id=mission_id, slug=slugify(intent))
         mission.branch = sandbox.branch
         mission.worktree = str(worktree)
-        record = _MissionRecord(
-            mission,
-            until=until,
-            sandbox=sandbox,
-            repository_map=repository_map,
-        )
+        record = _MissionRecord(mission, until=until, sandbox=sandbox)
         self._missions[mission_id] = record
-        self._locate(record)
+        self._guarded(record, lambda: self._locate(record, repository_map))
         return mission
 
     def approve(self, mission_id: str) -> Mission:
         """Pass the approval gate and continue the mission (I-9)."""
         record = self._record(mission_id)
-        if not _at_gate(record):
+        if not _at_gate(record.mission):
             raise MissionError(f"mission {mission_id} is not waiting at the approval gate")
-        self._run_proposal(record)
+        self._guarded(record, lambda: self._run_proposal(record))
         return record.mission
 
     def discard(self, mission_id: str) -> Mission:
@@ -235,23 +247,44 @@ class MissionRunner:
         return mission
 
     def get(self, mission_id: str) -> Mission | None:
-        """Return the mission, or ``None`` when this runner never started it."""
+        """Return the mission, reloading its record when this process never saw it."""
         record = self._missions.get(mission_id)
-        return None if record is None else record.mission
+        if record is not None:
+            return record.mission
+        try:
+            loaded = load_record(self._repo, mission_id)
+        except UnknownMissionError:
+            return None
+        except MissionRecordError as error:
+            raise MissionError(str(error)) from error
+        return loaded.mission
 
     def _record(self, mission_id: str) -> _MissionRecord:
         record = self._missions.get(mission_id)
-        if record is None:
-            raise MissionError(f"unknown mission {mission_id}")
+        if record is not None:
+            return record
+        try:
+            loaded = load_record(self._repo, mission_id)
+        except MissionRecordError as error:
+            raise MissionError(str(error)) from error
+        mission = loaded.mission
+        if mission.state in _TERMINAL_STATES:
+            raise MissionError(f"mission {mission_id} already finished in state {mission.state}")
+        if not _at_gate(mission):
+            raise MissionError(f"mission {mission_id} is not waiting at the approval gate")
+        record = _from_record(self._repo, mission_id, loaded, self._ledger)
+        self._missions[mission_id] = record
         return record
 
-    def _locate(self, record: _MissionRecord) -> None:
+    def _locate(self, record: _MissionRecord, repository_map: RepositoryMap) -> None:
         self._begin(record, "locating")
-        answer = self._ask(record, _locate_prompt(record), _LocateAnswer, "locating")
+        answer = self._ask(
+            record, _locate_prompt(record, repository_map), _LocateAnswer, "locating"
+        )
         if answer is None:
             return
         target = answer.value.target
-        if target not in {node.id for node in record.repository_map.nodes}:
+        if target not in {node.id for node in repository_map.nodes}:
             self._stop(
                 record,
                 "unknown_target",
@@ -260,17 +293,20 @@ class MissionRunner:
             )
             return
         record.target = target
+        record.evidence.locate_call_id = answer.call_id
+        record.evidence.target_reason = answer.value.reason
         reason = f": {answer.value.reason}" if answer.value.reason else ""
         self._finish(record, "locating", detail=f"target {target}{reason}", next_state="impact")
-        self._run_impact(record)
+        self._run_impact(record, repository_map)
 
-    def _run_impact(self, record: _MissionRecord) -> None:
+    def _run_impact(self, record: _MissionRecord, repository_map: RepositoryMap) -> None:
         self._begin(record, "impact")
-        report = impact_of(record.repository_map, record.target)
+        report = impact_of(repository_map, record.target)
         detail = (
             f"{len(report.direct)} direct and {len(report.indirect)} indirect dependents, "
             f"{len(report.cochange)} co-change partners"
         )
+        record.evidence.impact_detail = detail
         self._finish(record, "impact", detail=detail, next_state="net")
         self._run_net(record)
 
@@ -279,6 +315,9 @@ class MissionRunner:
         answer = self._ask(record, _net_prompt(record), _CharacterisationTest, "net")
         if answer is None:
             return
+        record.evidence.net_path = answer.value.path
+        record.evidence.net_rationale = answer.value.rationale
+        record.evidence.net_call_id = answer.call_id
         test_path = _worktree_path(record.sandbox.worktree, answer.value.path)
         if test_path is None or test_path.exists():
             self._stop(
@@ -346,10 +385,16 @@ class MissionRunner:
         )
 
     def _run_proposal(self, record: _MissionRecord) -> None:
+        llm = self._llm
+        if llm is None:
+            raise MissionError(_NO_LLM_MESSAGE)
         self._begin(record, "proposal")
         answer = self._ask(record, _proposal_prompt(record), _Proposal, "proposal")
         if answer is None:
             return
+        record.evidence.proposal_summary = answer.value.summary
+        record.evidence.proposal_call_id = answer.call_id
+        record.evidence.proposal_paths = [edit.path for edit in answer.value.edits]
         next_state: MissionState = "proposal" if record.until == "proposal" else "behavior_diff"
         self._finish(record, "proposal", detail=answer.value.summary, next_state=next_state)
         if record.until != "proposal":
@@ -421,6 +466,12 @@ class MissionRunner:
 
     def _run_receipt(self, record: _MissionRecord) -> None:
         self._begin(record, "receipt")
+        try:
+            receipt = write_receipt(_persisted(record), self._repo)
+        except MissionRecordError as error:
+            self._stop(record, "receipt_error", name="receipt", detail=_reason(error))
+            return
+        record.mission.receipt_path = str(receipt)
         self._finish(
             record,
             "receipt",
@@ -489,6 +540,7 @@ class MissionRunner:
         detail: str,
     ) -> None:
         record.seq += 1
+        self._persist(record)
         if self._on_event is None:
             return
         self._on_event(
@@ -500,6 +552,23 @@ class MissionRunner:
                 detail=detail,
             )
         )
+
+    def _persist(self, record: _MissionRecord) -> None:
+        save_record(self._repo, _persisted(record))
+
+    def _guarded(self, record: _MissionRecord, walk: Callable[[], None]) -> None:
+        """Run one walk so that a failure to persist the record still ends the mission."""
+        try:
+            walk()
+        except MissionRecordError as error:
+            name = record.mission.state
+            step = name if name in _STEP_ORDER else _STEP_ORDER[0]
+            try:
+                self._stop(record, "record_error", name=step, detail=_reason(error))
+            except MissionRecordError as stop_failure:
+                record.mission.stop_reason = (
+                    f"record_error (record unwritable: {_reason(stop_failure)})"
+                )
 
     def _ask[Schema: BaseModel](
         self,
@@ -537,6 +606,14 @@ class MissionRunner:
                 created_at=datetime.now(UTC),
             )
         )
+        record.evidence.claims.append(
+            MissionClaimLine(
+                statement=statement,
+                tag="inferred",
+                basis=f"llm:{call_id}",
+                runs=list(run_ids),
+            )
+        )
 
 
 def _reason(error: BaseException) -> str:
@@ -545,11 +622,45 @@ def _reason(error: BaseException) -> str:
     return text.splitlines()[0]
 
 
-def _at_gate(record: _MissionRecord) -> bool:
-    return (
-        record.mission.state == "net"
-        and _step_of(record.mission, "proposal").state == "waiting_approval"
+def _at_gate(mission: Mission) -> bool:
+    return mission.state == "net" and _step_of(mission, "proposal").state == "waiting_approval"
+
+
+def _persisted(record: _MissionRecord) -> MissionRecord:
+    """The persisted record of a mission as it stands right now."""
+    return MissionRecord(
+        mission=record.mission,
+        until=record.until,
+        target=record.target,
+        seq=record.seq,
+        evidence=record.evidence,
     )
+
+
+def _from_record(
+    repo: Path, mission_id: str, loaded: MissionRecord, ledger: Ledger
+) -> _MissionRecord:
+    """Rebuild a runner record from ``mission.json`` or refuse with a clear error."""
+    mission = loaded.mission
+    worktree = Path(mission.worktree)
+    expected_root = record_dir(repo, mission_id)
+    if not worktree.resolve().is_relative_to(expected_root):
+        raise MissionError(
+            f"the record of mission {mission.id} names a worktree outside "
+            "the mission directory, so it cannot be continued"
+        )
+    if not (worktree / ".git").exists():
+        raise MissionError(
+            f"the worktree of mission {mission.id} no longer exists at {worktree}; "
+            "the mission cannot be continued"
+        )
+    sandbox = Sandbox(repo, ledger=ledger)
+    sandbox.adopt(worktree, mission.branch or "")
+    record = _MissionRecord(mission, until=loaded.until, sandbox=sandbox)
+    record.seq = loaded.seq
+    record.target = loaded.target
+    record.evidence = loaded.evidence
+    return record
 
 
 def _step_of(mission: Mission, name: MissionStepName) -> MissionStep:
@@ -577,8 +688,8 @@ def _build_map(repo: Path) -> RepositoryMap:
     return build_map(repo, scan, history)
 
 
-def _locate_prompt(record: _MissionRecord) -> str:
-    paths = sorted(node.id for node in record.repository_map.nodes)
+def _locate_prompt(record: _MissionRecord, repository_map: RepositoryMap) -> str:
+    paths = sorted(node.id for node in repository_map.nodes)
     listing = "\n".join(paths[:_MAX_PROMPT_PATHS])
     return (
         "Repository files:\n"
