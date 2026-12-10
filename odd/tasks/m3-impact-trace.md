@@ -54,8 +54,8 @@ motivo, y la UI lo dibuja discontinuo.
 
 | ID | Spec | Route | Commit | State |
 |---|---|---|---|---|
-| T1 | S4 | worker (impact) | pending | `impact`: inverse dependents, co-change and covering tests as one report |
-| T2 | S5 S9 | worker (trace) | pending | `trace`: path from an entry point to persistence, dynamic hops `inferred` |
+| T1 | S4 | inline (subagents unavailable) | feat/m3-impact-trace | `impact`: inverse dependents, co-change and covering tests as one report |
+| T2 | S5 S9 | inline (subagents unavailable) | feat/m3-impact-trace | `trace`: path from an entry point to persistence, dynamic hops `inferred` |
 | T3 | S6 | inline | pending | `sonda impact` and `sonda trace` with Rich and `--json` |
 | T4 | S7 | inline | pending | `GET /api/impact` and `GET /api/trace` |
 | T5 | S8 | worker (ui) | pending | impact wave and flight trace views with discontinuous inferred hops |
@@ -81,3 +81,27 @@ Continuity with the earlier documents, Albert's original request, verbatim:
 
 > Vamos a empezar. Lee los md que tienes dentro. Antes de nada vas a subir main al repo remoto y como default branch, de ahi sacas dev e igual,
 >  para el remoto y ya podemos empezar a trabajar
+
+### L4
+
+The delegated writer could not start twice (`spawn pi ENOENT`), so T1 and T2 were implemented
+inline. What the two modules decide, and why:
+
+- `impact_of` groups the blast radius by distance from the target (direct dependents, indirect with
+  their distance), lists the covering tests per node from the `covers` edges, and marks a node with
+  no covering test as uncovered, because that absence is the actionable part. Co-change partners keep
+  their count. An unknown target returns a report with a reason instead of raising.
+- `trace_path` resolves the entry through the `entry_point` claims and then as a node id, walks the
+  import and route edges, and marks a hop `inferred` when the source wires the destination through
+  `Depends(...)`. That is the deterministic answer to `BRIEF.md` 5: the import proves the module edge,
+  but the fact that the route executes that service is dependency injection, so it is drawn
+  discontinuous and never reaches `confirmed` (I-1). A dead end returns the hops reached plus a
+  reason, never an invented hop.
+- Persistence rule, documented in the module: a path with a storage segment (`repositories`,
+  `storage`, `persistence`, `db`, `models`, ...) or a file whose text talks to a database
+  (`sqlite3`, `sqlalchemy`, `sqlmodel`, `session(`, `create_engine`).
+
+The same session found a regression from T8 worth its own commit: the hatch build hook ran `pnpm`
+during **editable** installs, because hatchling reports an editable build with `target_name` equal to
+`wheel`. Every `uv run` in the repository failed until the hook also skipped `build_data["editable"]`;
+it now does, and the packaging tests pin it.
