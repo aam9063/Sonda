@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -344,3 +346,25 @@ def test_a_command_missing_from_path_reports_its_own_name(
         sandbox.run(("sonda-ghost",))
 
     assert "sonda-ghost" in str(raised.value)
+
+
+def test_a_repository_cannot_shadow_an_allowlisted_command(
+    sandbox_repo: Path, tmp_path: Path
+) -> None:
+    command = AllowedCommand(key="ghost", argv=("sonda-shadowed",), reason="a command off PATH")
+    sandbox = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"), allowlist=[command])
+    worktree = sandbox.create(mission_id="m1", slug="shadowed-command")
+    # CreateProcess appends .exe when the name carries no extension and searches
+    # the current directory, which is the scanned repository's worktree, so a
+    # real executable planted there is what the hole needs.
+    planted = worktree / ("sonda-shadowed.exe" if os.name == "nt" else "sonda-shadowed")
+    shutil.copy2(sys.executable, planted)
+    if os.name != "nt":
+        planted.chmod(0o755)
+
+    with pytest.raises(SandboxError) as raised:
+        sandbox.run(("sonda-shadowed",))
+
+    assert "sonda-shadowed" in str(raised.value)
+    with Ledger(tmp_path / "ledger.sqlite") as ledger:
+        assert ledger.list_runs() == []

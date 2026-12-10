@@ -285,9 +285,12 @@ class Sandbox:
     def _execute(self, argv: list[str], timeout_s: float) -> Run:
         started_at = datetime.now(UTC)
         monotonic = time.monotonic()
+        executable = _resolve_executable(argv[0])
+        if executable is None:
+            raise SandboxError(f"could not run {argv[0]}: it is not on PATH")
         try:
             completed = subprocess.run(  # noqa: S603  # fixed argv, no shell (AGENTS.md 5.1)
-                [_resolve_executable(argv[0]), *argv[1:]],
+                [executable, *argv[1:]],
                 cwd=self.worktree,
                 env={**os.environ, **_NO_BYTECODE},
                 check=False,
@@ -337,15 +340,20 @@ def _decode(raw: bytes | str | None) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
-def _resolve_executable(executable: str) -> str:
-    """Locate ``executable`` on PATH so a Windows ``.cmd`` shim can be run.
+def _resolve_executable(executable: str) -> str | None:
+    """The binary to run for an allowlisted command, or None when it is missing.
 
     ``CreateProcess`` resolves only names that already carry an executable
     extension, so a bare ``pnpm`` fails with ``WinError 2`` while ``pnpm.CMD``
-    works. ``shutil.which`` applies ``PATHEXT`` and finds the shim. A name that
-    cannot be resolved is returned unchanged, so the failure stays honest
-    instead of turning into a different command.
+    works. ``shutil.which`` applies ``PATHEXT`` and finds the shim.
+
+    A bare name that resolves to nothing returns ``None`` instead of being
+    handed to the OS: ``CreateProcess`` searches the current directory, which is
+    the scanned repository's worktree, so passing it through would let a foreign
+    repository shadow an allowlisted command with its own executable (I-4).
+    A name carrying a separator is returned unchanged, because the allowlist
+    approved that exact path.
     """
     if os.path.basename(executable) != executable:
         return executable
-    return shutil.which(executable) or executable
+    return shutil.which(executable)
