@@ -371,8 +371,7 @@ class MissionRunner:
                     name="net",
                     detail=(
                         f"{command.key} exited {run.exit_code}: the net must be green "
-                        "before any proposal (I-6)"
-                        + _printed(run.stdout_excerpt)
+                        "before any proposal (I-6)" + _printed(run.stdout_excerpt)
                     ),
                 )
                 return
