@@ -167,3 +167,34 @@ describe("parseMission cases_refusal", () => {
     );
   });
 });
+
+describe("parseMission refusal reasons", () => {
+  const base = {
+    ...MISSION,
+    cases: [],
+  };
+
+  it("accepts every reason the engine can record, truncation included", () => {
+    for (const reason of [
+      "empty_channel",
+      "presence_mismatch",
+      "outcome_mismatch",
+      "truncated_verbose",
+    ] as const) {
+      const mission = parseMission({
+        ...base,
+        cases_refusal: { side: "after", reason, tests: ["tests/test_one.py::test_one"] },
+      });
+      expect(mission.casesRefusal?.reason).toBe(reason);
+    }
+  });
+
+  it("refuses a reason it does not know", () => {
+    expect(() =>
+      parseMission({
+        ...base,
+        cases_refusal: { side: "after", reason: "some_new_reason", tests: [] },
+      }),
+    ).toThrow(MissionPayloadError);
+  });
+});

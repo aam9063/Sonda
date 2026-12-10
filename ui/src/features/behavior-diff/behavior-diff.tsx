@@ -56,6 +56,7 @@ const REFUSED_REASON_KEYS: Record<BehaviorDiffRefusalReason, TranslationKey> = {
   empty_channel: "behavior_diff.reason.empty_channel",
   presence_mismatch: "behavior_diff.reason.presence_mismatch",
   outcome_mismatch: "behavior_diff.reason.outcome_mismatch",
+  truncated_verbose: "behavior_diff.reason.truncated_verbose",
 };
 
 /** Colour never alone: every verdict pairs an icon with its text label. */

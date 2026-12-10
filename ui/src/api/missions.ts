@@ -56,7 +56,8 @@ export type BehaviorDiffRefusalSide = "before" | "after";
 export type BehaviorDiffRefusalReason =
   | "empty_channel"
   | "presence_mismatch"
-  | "outcome_mismatch";
+  | "outcome_mismatch"
+  | "truncated_verbose";
 
 /**
  * Why the engine refused the whole behaviour diff table instead of showing it:
@@ -140,6 +141,7 @@ const REFUSAL_REASONS: readonly BehaviorDiffRefusalReason[] = [
   "empty_channel",
   "presence_mismatch",
   "outcome_mismatch",
+  "truncated_verbose",
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {

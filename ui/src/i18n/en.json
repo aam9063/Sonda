@@ -117,6 +117,7 @@
   "behavior_diff.reason.empty_channel": "one of the two channels came back empty while the other listed tests.",
   "behavior_diff.reason.presence_mismatch": "a test appears in one channel and not in the other.",
   "behavior_diff.reason.outcome_mismatch": "the two channels disagree about the outcome of a test.",
+  "behavior_diff.reason.truncated_verbose": "one of the evidence channels reached its size limit and may have been cut short, so a missing test cannot be asserted.",
   "commandbar.label": "Command bar",
   "commandbar.placeholder": "Type a mission or a command...",
   "commandbar.hint.views": "switch the view",

@@ -117,6 +117,7 @@
   "behavior_diff.reason.empty_channel": "uno de los dos canales volvió vacío mientras el otro listaba tests.",
   "behavior_diff.reason.presence_mismatch": "un test aparece en un canal y no en el otro.",
   "behavior_diff.reason.outcome_mismatch": "los dos canales se contradicen sobre el resultado de un test.",
+  "behavior_diff.reason.truncated_verbose": "uno de los canales de evidencia llegó a su límite de tamaño y puede haber quedado cortado, así que no se puede afirmar que un test falte.",
   "commandbar.label": "Barra de comandos",
   "commandbar.placeholder": "Escribí una misión o un comando...",
   "commandbar.hint.views": "cambian la vista",
