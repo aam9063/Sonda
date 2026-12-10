@@ -131,6 +131,10 @@ test.describe("a mission that ends with a receipt", () => {
   test("a mission on the fixture ends with a branch in a worktree, a green net and a receipt", async ({
     page,
   }) => {
+    // The start runs the whole walk inside one POST, on a runner whose cache is
+    // cold, so the default per-test limit is raised above the gate wait: a slow
+    // machine must not look like a broken product.
+    test.setTimeout(240_000);
     await page.goto("/");
     await expect(page.getByTestId("radar-node").first()).toBeVisible();
     await expect(page.getByTestId("mission-board")).toBeVisible();
@@ -146,7 +150,14 @@ test.describe("a mission that ends with a receipt", () => {
     // the allowlisted suite inside a fresh worktree: one generous wait instead
     // of retries.
     const approve = page.getByTestId("mission-approve");
-    await expect(approve).toBeEnabled({ timeout: 180_000 });
+    const stopReason = page.getByTestId("mission-stop-reason");
+    // Either the gate opens or the mission stopped. Waiting for both and
+    // failing with the recorded reason turns a silent timeout into a diagnosis.
+    await expect(approve.or(stopReason)).toBeVisible({ timeout: 180_000 });
+    if (await stopReason.isVisible()) {
+      throw new Error(`the mission stopped before the gate: ${await stopReason.innerText()}`);
+    }
+    await expect(approve).toBeEnabled();
     await expect(stepLocator(page, "locating")).toHaveAttribute("data-state", "passed");
     await expect(stepLocator(page, "impact")).toHaveAttribute("data-state", "passed");
     await expect(stepLocator(page, "net")).toHaveAttribute("data-state", "passed");
