@@ -321,3 +321,35 @@ Follow-up this unit does **not** close: the lock is per process, so a `sonda mis
 terminal can still race the server. The honest fix is a compare and set on the record's gate state,
 which belongs to `missions` rather than to `api`, and it should land with T8 when the board makes
 concurrent approvals reachable from the UI.
+
+### L10
+
+Evidence for T7b, in the order it was gathered.
+
+**Independent verifier** (agent `gentle-ai-verify`, read-only, its own scratch copies of the commit
+and of the same tree with `c86a182` reverted). Verdicts, all `[confirmed]` by execution:
+
+| Item | Verdict | Evidence |
+|---|---|---|
+| One of two concurrent approvals walks the gate, the loser gets 409 | PASS | its own probe, not the writer's test: `200 receipt` plus `409 already finished in state receipt`; ledger holds exactly one `behaviour after the proposed change matches the characterisation suite` claim; the worktree shows the change applied once; the same race over real uvicorn on 127.0.0.1 gave `[200, 409]` |
+| Holds at higher concurrency and over repeated trials | PASS | 10 trials at concurrency 8 and 5 trials at concurrency 2, 120 approve calls, zero runs with two 200s, one `proposal` step and one terminal state on disk every time |
+| No deadlock, no leaked ledger handle | PASS | an exception inside the critical section answers 500 and the ledger file can be renamed afterwards (on Windows an open sqlite handle blocks the rename); an unrelated route answers 404 while the lock is held; a later approval of another mission still returns 200 |
+| No regression on the three S8 routes | PASS | `pytest tests/api tests/missions tests/invariants` 104 passed |
+| Cross-process sufficiency | FAIL as a product guard, pre-existing | two child processes running the real `sonda.cli.mission.approve_mission` both print `APPROVED receipt` in 3 of 3 trials, and the ledger of a trial holds two proposal claims |
+
+That last row is the follow-up already named in L9: the lock is one `threading.Lock` inside one
+`create_app`, and the CLI opens its own `Ledger` and its own `MissionRunner`. It is not a regression,
+because the hole is identical at `dd02f3f`; it is I-9 work that belongs in `sonda/missions/` as a
+compare and set on the gate, and it has to land with T8, when the board makes the double click real.
+
+**Native review** of `review-1e2c13debc226478`, base `dd02f3f9cf813767adc71f9982c20746d14dd3ee`,
+3 paths, 72 changed lines, tier medium, lenses risk, resilience and reliability, correction budget 36.
+The three reviewers ran through the Pi host relay on `nan/qwen3.6` (29 s, 40 s and 85 s; 32329 input
+and 20906 output tokens). The lineage closed **escalated**, cause `unknown_causality`, finding
+`R4-001`. As in L8, the provider did not return the finding text to the caller, so it is not recorded
+here rather than guessed at. Escalated is terminal and informational: no correction, no approval, and
+delivery stays with ordinary repository policy.
+
+The honest statement of where this commit stands: an outside verifier confirmed the rule it claims to
+enforce, and the review neither approved it nor produced an actionable finding. The cross-process gap
+is named, demonstrated and deferred to T8, not hidden.
