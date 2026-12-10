@@ -11,7 +11,7 @@ SECRETS: dict[str, str] = {
     "github-token": "ghp_0123456789abcdefghijklmnopqrstuvwxyz",
     "github-pat": "github_pat_11ABCDEFG0123456789_abcdefghijklmnop",
     "openai-key": "sk-proj-0123456789abcdefghijklmnop",
-    "slack-token": "xoxb-" "-0123456789-" "abcdefghijklmn",
+    "slack-token": "xoxb-" + "-0123456789-" + "abcdefghijklmn",
     "private-key": (
         "-----BEGIN RSA PRIVATE KEY-----\n"
         "MIIEowIBAAKCAQEA1234567890abcdef\n"
@@ -144,7 +144,7 @@ def test_a_key_named_assignment_is_redacted(text: str) -> None:
 
 
 def test_a_bare_stripe_key_is_redacted() -> None:
-    key = "sk_" "live_" "51H8xYzAbCdEfGhIjKlMnOpQrStUv"
+    key = "sk_" + "live_" + "51H8xYzAbCdEfGhIjKlMnOpQrStUv"
     assert key not in redact(f"charged with {key}")
 
 
