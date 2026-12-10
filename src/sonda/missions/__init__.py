@@ -28,9 +28,9 @@ from sonda.graph import RepositoryMap, build_map
 from sonda.history import analyze_history
 from sonda.impact import impact_of
 from sonda.ledger import Ledger
-from sonda.llm import LlmClient, LlmError, LlmResponse
+from sonda.llm import LlmClient, LlmResponse
 from sonda.models import Claim
-from sonda.sandbox import Sandbox, slugify
+from sonda.sandbox import Sandbox, SandboxError, slugify
 from sonda.scan import scan_repository
 
 __all__ = [
@@ -291,11 +291,19 @@ class MissionRunner:
                 ),
             )
             return
-        test_path.parent.mkdir(parents=True, exist_ok=True)
-        test_path.write_text(answer.value.content, encoding="utf-8", newline="\n")
+        try:
+            test_path.parent.mkdir(parents=True, exist_ok=True)
+            test_path.write_text(answer.value.content, encoding="utf-8", newline="\n")
+        except OSError as error:
+            self._stop(record, "sandbox_error", name="net", detail=_reason(error))
+            return
         run_ids: list[str] = []
         for command in record.sandbox.allowlist():
-            run = record.sandbox.run(command.argv)
+            try:
+                run = record.sandbox.run(command.argv)
+            except SandboxError as error:
+                self._stop(record, "sandbox_error", name="net", detail=_reason(error))
+                return
             run_ids.append(run.id)
             if run.exit_code != 0:
                 self._stop(
@@ -371,11 +379,19 @@ class MissionRunner:
                 return
             paths.append(path)
         for path, edit in zip(paths, proposal.edits, strict=True):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(edit.content, encoding="utf-8", newline="\n")
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(edit.content, encoding="utf-8", newline="\n")
+            except OSError as error:
+                self._stop(record, "sandbox_error", name="behavior_diff", detail=_reason(error))
+                return
         run_ids: list[str] = []
         for command in record.sandbox.allowlist():
-            run = record.sandbox.run(command.argv)
+            try:
+                run = record.sandbox.run(command.argv)
+            except SandboxError as error:
+                self._stop(record, "sandbox_error", name="behavior_diff", detail=_reason(error))
+                return
             run_ids.append(run.id)
             if run.exit_code != 0:
                 self._stop(
@@ -447,8 +463,22 @@ class MissionRunner:
         step.detail = detail
         record.mission.state = "stopped"
         record.mission.stop_reason = reason
-        record.sandbox.remove()
-        self._emit(record, state="stopped", step=name, detail=detail)
+        removal_error = self._remove_worktree(record)
+        if removal_error:
+            step.detail = f"{step.detail} (worktree kept: {removal_error})"
+        self._emit(record, state="stopped", step=name, detail=step.detail)
+
+    def _remove_worktree(self, record: _MissionRecord) -> str:
+        """Remove the worktree, returning why it could not be removed.
+
+        A mission that is stopping stays stopped even if cleaning up fails, so
+        the failure is reported instead of escaping and masking the stop reason.
+        """
+        try:
+            record.sandbox.remove()
+        except Exception as error:  # noqa: BLE001  # a failed cleanup must not hide the stop
+            return _reason(error)
+        return ""
 
     def _emit(
         self,
@@ -483,8 +513,8 @@ class MissionRunner:
             raise MissionError(_NO_LLM_MESSAGE)
         try:
             return llm.complete_structured(prompt, schema)
-        except LlmError as error:
-            self._stop(record, "llm_error", name=name, detail=str(error))
+        except Exception as error:  # noqa: BLE001  # any client failure must still end the mission
+            self._stop(record, "llm_error", name=name, detail=_reason(error))
             return None
 
     def _record_claim(
@@ -507,6 +537,12 @@ class MissionRunner:
                 created_at=datetime.now(UTC),
             )
         )
+
+
+def _reason(error: BaseException) -> str:
+    """Return one readable line for a failure that ended a step."""
+    text = str(error).strip() or type(error).__name__
+    return text.splitlines()[0]
 
 
 def _at_gate(record: _MissionRecord) -> bool:
