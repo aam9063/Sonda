@@ -126,3 +126,54 @@ def test_the_assignment_separator_is_preserved() -> None:
 
     assert "hunter2" not in redacted
     assert redacted.startswith("password: [redacted:generic-assignment]")
+
+
+def test_a_named_marker_is_never_overwritten_by_a_later_pattern() -> None:
+    token = SECRETS["github-token"]
+
+    redacted = redact(f"token: {token}")
+
+    assert token not in redacted
+    assert "[redacted:github-token]" in redacted
+    assert "[redacted:generic-assignment]" not in redacted
+
+
+@pytest.mark.parametrize("text", ["KEY=wJalrXUtnFEMI/K7MDENG", "ENCRYPTION_KEY=0f1e2d3c"])
+def test_a_key_named_assignment_is_redacted(text: str) -> None:
+    assert redact(text) == text.split("=", 1)[0] + "=[redacted:generic-assignment]"
+
+
+def test_a_bare_stripe_key_is_redacted() -> None:
+    key = "sk_" "live_" "51H8xYzAbCdEfGhIjKlMnOpQrStUv"
+    assert key not in redact(f"charged with {key}")
+
+
+def test_a_bare_google_api_key_is_redacted() -> None:
+    key = "AIzaSyD-9tJkeKsFBREIQh0ZRnKLZshtHlthPmE"
+    assert key not in redact(f"key: {key}")
+
+
+def test_a_url_password_without_a_username_is_redacted() -> None:
+    assert "hunter2" not in redact("postgres://:hunter2@db.internal:5432/app")
+
+
+def test_a_private_key_block_cut_before_its_end_is_redacted() -> None:
+    body = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG9vYg=="
+    assert "b3BlbnNza" not in redact(body)
+
+
+def test_a_bearer_token_split_across_lines_is_redacted() -> None:
+    jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+    redacted = redact(f"Authorization: Bearer {jwt[:10]}\n{jwt[10:]}")
+    assert jwt[:10] not in redacted
+    assert jwt[10:] not in redacted
+
+
+def test_an_assertion_comparison_does_not_leak_the_password() -> None:
+    assert '"hunter2"' not in redact('assert user.password == "hunter2"')
+
+
+def test_a_name_that_merely_contains_a_keyword_is_not_a_secret_name() -> None:
+    text = 'token_type = "Bearer"'
+
+    assert redact(text) == text

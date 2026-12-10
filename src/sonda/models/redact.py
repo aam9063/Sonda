@@ -19,9 +19,16 @@ _PRIVATE_KEY = re.compile(
     r"-----BEGIN[ A-Z]*PRIVATE KEY-----.*?-----END[ A-Z]*PRIVATE KEY-----",
     re.DOTALL,
 )
+_PRIVATE_KEY_TRUNCATED = re.compile(
+    # A block cut before its END line (for example by a timeout) still leaks
+    # its body: redact from BEGIN to the end of the text. Applied after the
+    # complete-block pattern so a closed block never swallows what follows.
+    r"-----BEGIN[ A-Z]*PRIVATE KEY-----.*",
+    re.DOTALL,
+)
 _DATABASE_URL = re.compile(
     r"\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp|mssql)"
-    r"://[^:\s/@]+:[^@\s]+@\S*",
+    r"://[^:\s/@]*:[^@\s]+@\S*",
     re.IGNORECASE,
 )
 _JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}")
@@ -29,15 +36,30 @@ _AWS_ACCESS_KEY = re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")
 _GITHUB_TOKEN = re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}")
 _GITHUB_PAT = re.compile(r"\bgithub_pat_[A-Za-z0-9_]{16,}")
 _OPENAI_KEY = re.compile(r"\bsk-[A-Za-z0-9_-]{16,}")
+_GOOGLE_API_KEY = re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")
+_STRIPE_KEY = re.compile(r"\bsk_(?:live|test)_[A-Za-z0-9]{16,}\b")
 _SLACK_TOKEN = re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")
-_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}")
+_BEARER = re.compile(
+    # A long token may be wrapped onto the next line. A continuation line is
+    # consumed only when it is entirely token characters and contains a dot,
+    # so ordinary output after the header ("200 OK") is never swallowed.
+    r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}"
+    r"(?:\r?\n(?=[A-Za-z0-9._~+/=-]+(?:\r?\n|$))(?=[A-Za-z0-9._~+/=-]*\.)"
+    r"[A-Za-z0-9._~+/=-]+)*"
+)
 _ASSIGNMENT = re.compile(
-    r"(?im)\b([A-Za-z0-9_]*(?:api[_-]?key|secret|token|passw(?:or)?d|pwd|credential)"
-    r"[A-Za-z0-9_]*)\s*([:=]\s*)(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s,;]+)"
+    # The keyword must end the name: "API_KEY" and "token" are secret names,
+    # "token_type" is not. "==" is a separator too, so a pytest assertion
+    # like `assert user.password == "hunter2"` loses its literal. A bare
+    # value never starts with ":" or "=" so a leftover operator is not
+    # mistaken for the value.
+    r"(?im)\b([A-Za-z0-9_]*(?:key|secret|token|passw(?:or)?d|pwd|credential))"
+    r"\s*([=:]=?\s*)(?!\[redacted:)(?:\"[^\"\n]*\"|'[^'\n]*'|(?![:=])[^\s,;]+)"
 )
 
 REDACTION_PATTERNS: dict[str, re.Pattern[str]] = {
     "private-key": _PRIVATE_KEY,
+    "private-key-truncated": _PRIVATE_KEY_TRUNCATED,
     "database-url": _DATABASE_URL,
     "bearer": _BEARER,
     "jwt": _JWT,
@@ -45,6 +67,8 @@ REDACTION_PATTERNS: dict[str, re.Pattern[str]] = {
     "github-token": _GITHUB_TOKEN,
     "github-pat": _GITHUB_PAT,
     "openai-key": _OPENAI_KEY,
+    "google-api-key": _GOOGLE_API_KEY,
+    "stripe-key": _STRIPE_KEY,
     "slack-token": _SLACK_TOKEN,
     "generic-assignment": _ASSIGNMENT,
 }
