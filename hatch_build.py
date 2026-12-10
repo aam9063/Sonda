@@ -58,7 +58,7 @@ def ensure_built_ui(root: Path) -> Path:
         )
         raise RuntimeError(message)
     subprocess.run(  # noqa: S603 - build hook runs the project's own pinned pnpm build
-        UI_BUILD_COMMAND,
+        [pnpm, *UI_BUILD_COMMAND[1:]],
         cwd=root,
         check=True,
     )
@@ -74,7 +74,7 @@ class SondaUIBuildHook(BuildHookInterface):
     """Force ``ui/dist`` into the wheel at ``sonda/api/static/``."""
 
     def initialize(self, version: str, build_data: dict[str, Any]) -> None:
-        if self.target_name != "wheel":
+        if self.target_name != "wheel" or build_data.get("editable"):
             return
         ensure_built_ui(Path(self.root))
         build_data["force_include"].update(compute_force_include(Path(self.root)))
