@@ -1,9 +1,10 @@
 """Typer and Rich command line interface.
 
-Commands: ``sonda scan``, ``sonda verify``, ``sonda open``, ``sonda impact``
-and ``sonda trace``. Humans get Rich output, agents get ``--json``; every
-command also accepts ``--no-llm``, which is a no-op because no LLM module is
-wired yet. Errors leave through ``typer.echo(err=True)`` with exit code 1.
+Commands: ``sonda scan``, ``sonda verify``, ``sonda open``, ``sonda impact``,
+``sonda trace`` and ``sonda mission``. Humans get Rich output, agents get
+``--json``; every command also accepts ``--no-llm``, which is a no-op except
+for ``mission``, where it refuses because missions need the model. Errors
+leave through ``typer.echo(err=True)`` with exit code 1.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import importlib.metadata
 import json
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
@@ -20,12 +22,16 @@ from rich.table import Table
 
 from sonda.cli import open as open_logic
 from sonda.cli.errors import CliError
+from sonda.cli.mission import approve_mission, discard_mission, start_mission
 from sonda.cli.scan import run_scan
 from sonda.cli.state import load_state
 from sonda.cli.verify import run_verify
 from sonda.gitio import GitError
 from sonda.impact import impact_of
+from sonda.llm import LlmUnavailableError
+from sonda.missions import Mission, MissionError, MissionEvent, MissionUntil
 from sonda.models import Freshness, ScanOutput
+from sonda.sandbox import SandboxError
 from sonda.trace import trace_path
 from sonda.verify import VerifyReport
 
@@ -327,3 +333,116 @@ def open_command(
     console = Console()
     console.print(f"Sonda radar at {plan.url} (Ctrl+C to stop)")
     raise typer.Exit(open_logic.serve(path, port=port, open_browser=not no_browser, ui_dir=ui_dir))
+
+
+_MISSION_ACTIONS = ("approve", "discard")
+
+
+@app.command(name="mission")
+def mission(
+    action: Annotated[
+        str,
+        typer.Argument(
+            help='An intent in quotes, or "approve" or "discard" together with a mission id.'
+        ),
+    ],
+    value: Annotated[
+        str | None,
+        typer.Argument(help="Mission id, required when the action is approve or discard."),
+    ] = None,
+    until: Annotated[
+        MissionUntil,
+        typer.Option("--until", help="Where a new mission stops: net, proposal or receipt."),
+    ] = "receipt",
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="One JSON object on stdout instead of the Rich output."),
+    ] = False,
+    no_llm: Annotated[
+        bool,
+        typer.Option(
+            "--no-llm",
+            help=(
+                "Run without the model; missions refuse, because they need it "
+                "to locate, write the net and propose (BRIEF 8.1)."
+            ),
+        ),
+    ] = False,
+) -> None:
+    """Run a mission on the current repository, or approve or discard one at its gate."""
+    on_event = None if json_output else _echo_mission_event
+    try:
+        if action in _MISSION_ACTIONS:
+            finished = _pass_gate(
+                action,
+                value,
+                use_llm=not no_llm,
+                on_event=on_event,
+            )
+        else:
+            if value is not None:
+                typer.echo(
+                    f"error: unexpected argument {value!r} after the intent; "
+                    "quote the whole intent",
+                    err=True,
+                )
+                raise typer.Exit(1)
+            finished = start_mission(
+                Path("."),
+                action,
+                until=until,
+                use_llm=not no_llm,
+                on_event=on_event,
+            )
+    except (
+        CliError,
+        GitError,
+        LlmUnavailableError,
+        MissionError,
+        OSError,
+        SandboxError,
+    ) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(1) from error
+    _report_mission(finished, json_output=json_output)
+
+
+def _pass_gate(
+    action: str,
+    value: str | None,
+    *,
+    use_llm: bool,
+    on_event: Callable[[MissionEvent], None] | None,
+) -> Mission:
+    """Run ``approve`` or ``discard`` for the mission id the person typed (I-9)."""
+    if value is None:
+        typer.echo(f"error: mission {action} needs a mission id", err=True)
+        raise typer.Exit(1)
+    if action == "approve":
+        return approve_mission(Path("."), value, use_llm=use_llm, on_event=on_event)
+    return discard_mission(Path("."), value, on_event=on_event)
+
+
+def _echo_mission_event(event: MissionEvent) -> None:
+    typer.echo(f"[{event.state}] {event.step}: {event.detail}")
+
+
+def _report_mission(mission: Mission, *, json_output: bool) -> None:
+    """End the Rich output with the state, the receipt path and the gate message."""
+    if json_output:
+        typer.echo(json.dumps(mission.model_dump(mode="json")))
+        return
+    console = Console()
+    state_line = f"Mission {mission.id} state: {mission.state}"
+    if mission.stop_reason:
+        state_line += f" ({mission.stop_reason})"
+    console.print(state_line)
+    if mission.state == "receipt" and mission.receipt_path:
+        console.print(f"Receipt: {mission.receipt_path}")
+    if any(step.state == "waiting_approval" for step in mission.steps):
+        console.print(
+            f"Mission {mission.id} is waiting for your approval before the "
+            "proposal step (I-9). Nothing is proposed until you decide."
+        )
+        console.print(f"Approve: sonda mission approve {mission.id}")
+        console.print(f"Discard: sonda mission discard {mission.id}")

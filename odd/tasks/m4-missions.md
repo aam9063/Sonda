@@ -82,9 +82,9 @@ fixture.
 | T1 | S4 S10 S11 | feat/m4-sandbox, inline | `284dfa0`, `2a5415e` | done: worktree on `sonda/<slug>`, allowlist, timeouts, cleanup, `Run` per command (I-4, I-5) |
 | T2 | S4 S10 S11 | feat/m4-sandbox, inline | `ef0ac10`, `4e27dc4` | done: redaction of a run excerpt (I-7), independent verifier run |
 | T3 | S6 S10 S11 | feat/m4-sandbox, inline | `288d7bd` | done: `llm` client, schema-validated output, always `inferred` (I-1, I-7) |
-| T4 | S5 S10 | feat/m4-missions, delegated writer | pending | `missions` state machine with the approval gate and the `red_net` stop (I-6, I-9) |
-| T5 | S5 S9 S10 | feat/m4-missions | pending | mission receipt `receipt.md` and persisted mission record |
-| T6 | S7 | feat/m4-missions | pending | `sonda mission "<intent>" [--until net\|proposal]` and `approve\|discard` with Rich and `--json` |
+| T4 | S5 S10 | feat/m4-missions, delegated writer | `1d3cc7a`, `3f5f718` | done: `missions` state machine with the approval gate and the `red_net` stop (I-6, I-9) |
+| T5 | S5 S9 S10 | feat/m4-missions, delegated writer | `cbf06b4` | done: mission record `mission.json` and redacted `receipt.md` |
+| T6 | S7 | feat/m4-missions, delegated writer | `cbf06b4` | done: `sonda mission` with `--until`, `--json`, `--no-llm`, `approve` and `discard` |
 | T7 | S8 S12 | feat/m4-mission-ui | pending | `POST /api/missions`, `GET /api/missions/{id}/events` (SSE), `POST /api/missions/{id}/approve` |
 | T8 | S9 | feat/m4-mission-ui | pending | mission board, behavior diff and command bar (`Cmd+K`) |
 | T9 | S2 | feat/m4-mission-ui | pending | Playwright acceptance on fixture-shop and Feature Map rows |
@@ -183,3 +183,107 @@ Three of them are about the model client and are answered with a decision rather
 - `R3-001` (greedy `{...}` scan on a malformed answer): the answer is bounded by the provider's
   max tokens and every response is validated by a schema right after, so the scan cost is not on a
   path a user can feel. Kept simple on purpose.
+
+### L6
+
+T4 was delegated to one writer with the public contract fixed in advance, because the CLI and the API
+have to consume it unchanged, and because the context backstop had already fired.
+
+What the unit decided:
+
+- The gate is a step state, not a separate flag: the mission stays in `net` with the `proposal` step
+  `waiting_approval`, and `approve` refuses anything that is not in exactly that state. A boolean
+  would have allowed a second way in.
+- The net writes its test inside the worktree through the same containment helper the proposal
+  edits use, so there is one answer to "is this path inside".
+- Model output reaches the ledger only as `inferred` with `basis="llm:<call_id>"` and the `run_ids`
+  that prove the suite ran. The ledger's own I-1 check stays the last line of defence.
+
+The native review of this unit is **not closed**. It captured the risk, resilience and reliability
+lenses, the refuter raised two blockers, the correction was declared at 156 of 200 lines and
+committed as `3f5f718`, and the lineage now sits at `targeted_validation_required`. Every submission
+of the validator `collectBinding` the facade prints is rejected as stale, with a hash that never
+matches the one the facade reports as current, while the reviewer, refuter and correction-plan slots
+of the same lineage all accepted their bindings. That is a defect in the binding for that slot, not
+a verdict on the code, and no verdict was invented to get past it.
+
+The two refuter findings, which the correction addresses:
+
+- `R4-001` (BLOCKER, introduced): unhandled exceptions during sandbox file writes and subprocess
+  execution leaked worktree resources and left the mission record unrecoverable.
+- `R4-002` (BLOCKER, introduced): `_ask` only caught `LlmError`, so a `TimeoutError`, a
+  `RuntimeError` or a pydantic failure propagated uncaught, skipped the cleanup and leaked the
+  sandbox directory.
+
+The independent verifier for T4 confirmed I-6, I-9, I-4 and I-1 by command, and found the same class
+of defect from the other side: an `OSError` while writing the characterisation test escaped
+`start()` and left the mission half-open. `3f5f718` closes that too.
+
+Open follow-ups this milestone still owes, none of them a reason to hold the two published slices:
+
+1. A direct test for the `OSError` write path, which the correction fixes but only covers indirectly.
+2. Model-authored net test code runs under the allowlisted `pytest` and can write outside the
+   worktree. That is I-5's execution threat model, and the answer belongs to the sandbox, not to a
+   path check in the mission.
+3. A net file that pytest does not collect can still produce a green net, so the receipt could claim
+   a characterisation test passed without it having run. The net should assert the file was collected.
+4. The validator binding defect above, which blocks closure of this lineage.
+
+### L7
+
+T5 and T6 went to one writer as a single deliverable, because a receipt nobody can produce from a
+terminal is not delivered. It reused the existing runner and left the state machine intact except
+for one field (`receipt_path`) and the persistence hook.
+
+Decisions worth keeping:
+
+- Persistence hangs off the one place that already emits an event, so a transition and its record
+  cannot disagree. A failed write stops the mission rather than escaping.
+- The receipt is evidence only, and it is redacted as a whole document before it is written: the
+  `.env` case from BRIEF M4 cannot reach it through any section.
+- Reloading a mission reconstructs its sandbox on the worktree the record names. That needed a
+  public way to adopt an existing worktree, so `Sandbox.adopt` was added with the same containment
+  and branch rules as `create`; the writer had reached into private attributes, which is the kind of
+  shortcut that turns into a hole later.
+- `--no-llm` refuses before mutating any state, so `approve --no-llm` cannot consume the gate.
+- The Feature Map gained the rows for `sonda mission`, and also for `sonda impact` and
+  `sonda trace`, which M3 added without updating the map. That was a defect in the map by its own
+  maintenance rule.
+
+CI then caught a real defect that no local run could: `behavior_diff` reported a green suite with a
+change applied that was supposed to break it, and the mission reached `receipt`. The cause was
+bytecode: the net step had already run `pytest`, which cached `pkg.VALUE`, and the proposal rewrote
+the source in the same second, so CPython reused the `.pyc` because the header stores mtime in whole
+seconds. On a fast Linux runner both writes land in the same second; on Windows they do not. Every
+sandbox run now inherits `PYTHONDONTWRITEBYTECODE`, and two tests pin it: a run leaves no
+`__pycache__`, and a second run sees an edit made in the same second.
+
+That failure is worth remembering as a product finding, not a flaky test: a run that reports green
+against source it never loaded is exactly the false evidence this product exists to refuse.
+
+### L8
+
+Native review of the T5 and T6 slice (`review-a1d6154bbca2213b`, base `d084494`, 11 paths, 1406
+changed lines, tier medium, four lenses). It ended **escalated**, which is terminal and informational:
+no correction, no approval, and delivery stays with ordinary repository policy.
+
+The path there, because two provider defects shaped it:
+
+1. The first group run submitted `review-risk` and `review-resilience`, then the provider refused the
+   `review-readability` submission at admission: the reviewer had produced a field the schema does
+   not allow (`decode reviewer result: json: unknown field "evidence"`). The payload is preserved
+   under `.git/gentle-ai/rejected-results/`. The refusal consumed no slot.
+2. A fresh STATUS reoffered exactly the two remaining slots; both were captured on the next run.
+3. The refuter then closed the lineage as `escalated`: `R4-001` came back **refuted** with the proof
+   line `probe unavailable on pi`, and `R4-002` was escalated for `unknown_causality`. The finding
+   text was not returned to the caller in this outcome, so it is not recorded here rather than
+   guessed at.
+
+What that means for this milestone: the review did not approve this slice and did not ask for a
+correction; it also did not produce a finding anyone can act on, because the one that mattered could
+not be pinned and the other could not be probed. The honest record is a gap, not a pass.
+
+A separate refusal earlier in the same session, on the missions state machine lineage
+(`review-105b1054fcde98cc`), is still open: that lineage sits at `targeted_validation_required` and
+rejects the validator binding the facade itself prints. Both are provider-side and worth one defect
+report together, if Albert wants it filed.
