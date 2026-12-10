@@ -210,6 +210,7 @@ def create_app(
         return trace_path(root, repository_map, entry, claims=claims)
 
     hub = _MissionHub()
+    gate_lock = threading.Lock()
 
     def _mission_llm() -> LlmClient:
         """The model client for one mission request, built from the environment."""
@@ -288,7 +289,10 @@ def create_app(
         _known_mission(mission_id)
         llm = _mission_llm()
         (root / _LEDGER_RELATIVE).parent.mkdir(exist_ok=True)
-        with Ledger(root / _LEDGER_RELATIVE) as ledger:
+        # One gate is crossed once (I-9): every approval builds its own runner and
+        # reads the record from disk, so without this lock two approvals racing the
+        # same mission both find the gate open and both walk the proposal.
+        with gate_lock, Ledger(root / _LEDGER_RELATIVE) as ledger:
             runner = MissionRunner(root, ledger=ledger, llm=llm, emit=hub.emit)
             try:
                 mission = runner.approve(mission_id)

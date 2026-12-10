@@ -455,3 +455,33 @@ def test_closing_the_stream_leaves_a_working_mission_record(
     assert approved.status_code == 200, approved.text
     assert approved.json()["state"] == "receipt"
     assert load_record(passing_repo, payload["id"]).mission.state == "receipt"
+
+
+# Rule 8: two concurrent approvals walk the gate exactly once (I-9).
+
+
+def test_two_concurrent_approves_walk_the_gate_once(
+    passing_repo: Path, script_llm: Callable[..., None]
+) -> None:
+    client = _client(passing_repo)
+    started = _start(client, script_llm, until="receipt")
+    script_llm([REPLY_PROPOSAL_SAFE])
+    barrier = threading.Barrier(2)
+    results: list[int] = []
+
+    def approve() -> None:
+        barrier.wait()
+        results.append(client.post(f"/api/missions/{started['id']}/approve").status_code)
+
+    threads = [threading.Thread(target=approve) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(results) == [200, 409]
+    with client.stream("GET", f"/api/missions/{started['id']}/events") as response:
+        events = _read_data_events(response.iter_lines())
+    assert [event["seq"] for event in events] == list(range(1, len(events) + 1))
+    assert [event["state"] for event in events].count("proposal") == 1
+    assert load_record(passing_repo, started["id"]).mission.state == "receipt"
