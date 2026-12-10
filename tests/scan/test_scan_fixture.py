@@ -50,6 +50,7 @@ def test_fixture_stack_detection(fixture_repo: Path) -> None:
     assert result.stack.python is True
     assert result.stack.typescript is True
     assert result.stack.angular is True
+    assert result.stack.angular_workspace is False
     assert "web/package.json" in result.stack.manifests
 
 

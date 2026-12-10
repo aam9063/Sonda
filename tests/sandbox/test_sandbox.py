@@ -368,3 +368,29 @@ def test_a_repository_cannot_shadow_an_allowlisted_command(
     assert "sonda-shadowed" in str(raised.value)
     with Ledger(tmp_path / "ledger.sqlite") as ledger:
         assert ledger.list_runs() == []
+
+
+def test_an_angular_dependency_alone_does_not_get_the_cli_command() -> None:
+    """Depending on Angular is not owning an Angular CLI workspace.
+
+    A manifest that lists `@angular/*` but ships no `angular.json` has no `ng`
+    to run, so the derived command is the test script the manifest declares.
+    """
+    from sonda.scan import StackDetection
+
+    dependency_only = StackDetection(
+        python=False, typescript=True, angular=True, manifests=["web/package.json"]
+    )
+    workspace = StackDetection(
+        python=False,
+        typescript=True,
+        angular=True,
+        angular_workspace=True,
+        manifests=["web/package.json"],
+    )
+
+    dependency_keys = list(command.key for command in derive_allowlist(dependency_only))
+    workspace_keys = list(command.key for command in derive_allowlist(workspace))
+
+    assert dependency_keys == ["pnpm-test"]
+    assert workspace_keys == ["ng-test"]

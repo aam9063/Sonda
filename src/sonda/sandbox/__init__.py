@@ -123,7 +123,10 @@ def derive_allowlist(detection: StackDetection) -> list[AllowedCommand]:
             continue
         package_dir = manifest.removesuffix("package.json").rstrip("/")
         prefix: tuple[str, ...] = ("pnpm", "-C", package_dir) if package_dir else ("pnpm",)
-        if detection.angular:
+        # The Angular CLI exists only in an Angular workspace. A manifest that
+        # merely depends on `@angular/*` has no `ng` to run, so it falls back to
+        # the test script it declares.
+        if detection.angular_workspace:
             commands.append(
                 AllowedCommand(
                     key="ng-test",
