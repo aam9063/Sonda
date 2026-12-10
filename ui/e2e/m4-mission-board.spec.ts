@@ -233,7 +233,10 @@ test.describe("a mission that ends with a receipt", () => {
     expect(existsSync(receiptPath)).toBe(true);
     const receiptText = readFileSync(receiptPath, "utf8");
     expect(receiptText).toContain(`Branch: ${branch}`);
-    expect(receiptText).toContain(`Worktree: ${worktreePath.replaceAll("/", "\\")}`);
+    // The receipt prints the path with the platform's separators, so both
+    // sides are normalized instead of assuming the runner's platform.
+    const receiptWorktree = receiptText.match(/Worktree: (.+)/)?.[1]?.trim() ?? "";
+    expect(receiptWorktree.replaceAll("\\", "/")).toBe(worktreePath.replaceAll("\\", "/"));
   });
 
   test.afterEach(() => {
