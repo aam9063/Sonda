@@ -53,5 +53,14 @@
   "view.table": "Table",
   "theme.label": "Theme",
   "theme.dark": "Dark",
-  "theme.light": "Light"
+  "theme.light": "Light",
+  "impact.title": "Impact",
+  "impact.empty": "Select a node to see what breaks if it changes",
+  "impact.direct": "direct dependents",
+  "impact.indirect": "indirect dependents",
+  "impact.uncovered": "no covering test",
+  "trace.title": "Flight trace",
+  "trace.empty": "Select a node to trace it to persistence",
+  "trace.reaches": "reaches persistence",
+  "trace.inferred": "inferred hop"
 }

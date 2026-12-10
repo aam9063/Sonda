@@ -58,9 +58,9 @@ motivo, y la UI lo dibuja discontinuo.
 | T2 | S5 S9 | inline (subagents unavailable) | feat/m3-impact-trace | `trace`: path from an entry point to persistence, dynamic hops `inferred` |
 | T3 | S6 | inline | feat/m3-impact-trace | `sonda impact` and `sonda trace` with Rich and `--json` |
 | T4 | S7 | inline | feat/m3-impact-trace | `GET /api/impact` and `GET /api/trace` |
-| T5 | S8 | worker (ui) | pending | impact wave and flight trace views with discontinuous inferred hops |
-| T6 | S2 | worker (e2e) | pending | Playwright acceptance on fixture-shop |
-| T7 | S8 | inline | pending | Feature Map rows and selectors for both views |
+| T5 | S8 | inline (subagents unavailable) | feat/m3-impact-trace | impact wave and flight trace views with discontinuous inferred hops |
+| T6 | S2 | inline (subagents unavailable) | feat/m3-impact-trace | Playwright acceptance on fixture-shop |
+| T7 | S8 | inline | feat/m3-impact-trace | Feature Map rows and selectors for both views |
 
 ## Log
 
@@ -105,3 +105,23 @@ The same session found a regression from T8 worth its own commit: the hatch buil
 during **editable** installs, because hatchling reports an editable build with `target_name` equal to
 `wheel`. Every `uv run` in the repository failed until the hook also skipped `build_data["editable"]`;
 it now does, and the packaging tests pin it.
+
+### L5
+
+T5, T6 and T7 were implemented inline for the same reason as T1 and T2: the writer could not start.
+
+- `ui/src/features/impact/` and `ui/src/features/trace/` are two isolated features that reach the API
+  through typed parsers in `ui/src/api/impact.ts` and `ui/src/api/trace.ts`, following the pattern the
+  radar and the evidence panel already use. The shell composes them behind an Evidence / Impact /
+  Flight trace toggle, and the `I` and `T` keys open the two views for the selected node.
+- An inferred hop is rendered with a dashed border, `data-confidence="inferred"` and the i18n label,
+  so the discontinuity the brief asks for is a property of the DOM, not a style someone has to trust.
+- Three platform lessons came out of writing these tests and are worth remembering: a `.test.ts` file
+  cannot hold JSX with this vitest configuration, so component tests use `createElement`; the
+  repository does not install `jest-dom`, so assertions read `textContent` and `getAttribute`
+  directly; and the `react-hooks/set-state-in-effect` rule rejects setting state synchronously inside
+  an effect, which is why both panels derive "loading" from the request key instead of setting it.
+
+Acceptance evidence: nine Playwright tests pass, three of them new, covering the impact wave listing a
+dependent and its covering test, the trace reaching persistence with a dashed injection hop, and both
+keyboard shortcuts.
