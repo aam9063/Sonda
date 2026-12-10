@@ -97,9 +97,10 @@ fixture.
 | T6 | S7 | feat/m4-missions, delegated writer | `cbf06b4` | done: `sonda mission` with `--until`, `--json`, `--no-llm`, `approve` and `discard` |
 | T7 | S8 S12 | feat/m4-mission-ui, delegated writer | `dbd5e80` | done: `POST /api/missions`, `GET /api/missions/{id}/events` (SSE), `POST /api/missions/{id}/approve`, merged in PR #18 |
 | T7b | S8 S10 S12 | fix/m4-approval-gate, inline | `c86a182` | done: the approval gate is crossed once under concurrent approvals (I-9), found by a RED test |
-| T8 | S8 S9 | feat/m4-mission-board, inline | pending | `POST /api/missions/{id}/discard` and the routes test of S8 |
-| T10 | S9 S10 S11 | feat/m4-mission-board, delegated writer | pending | done, uncommitted: per-test cases before/after via pytest `--junitxml` (stdlib parse, no dependency), heuristic `requested`, ids redacted (I-7, I-1) |
-| T11 | S9 | feat/m4-mission-board, delegated writer | pending | UI: mission board over SSE with the gate and the editor link, command bar `Cmd+K`, behavior diff table |
+| T8 | S8 S9 | feat/m4-mission-board, inline | `30bf95e`, `39f25e8` | done: `POST /api/missions/{id}/discard`, 5 tests, plus the two refusals an outside verifier probed (I-4, I-9) |
+| T10 | S9 S10 S11 | feat/m4-mission-board, delegated writer | `b79376e` | done: per-test cases before/after via pytest `--junitxml` (stdlib parse, no dependency), heuristic `requested`, ids redacted (I-7, I-1) |
+| T11 | S9 | feat/m4-mission-board, delegated writer | `da31d7e` | done: mission board over SSE with the gate and the editor link, command bar `Cmd+K` |
+| T11b | S9 | feat/m4-mission-board, delegated writer | pending | UI: the behavior diff table over `cases` |
 | T9 | S2 | feat/m4-mission-board | pending | Playwright acceptance on fixture-shop and Feature Map rows |
 
 ## Log
@@ -444,3 +445,46 @@ Checks, all observed by the writer: `uv run pytest tests/missions tests/api test
 gives All checks passed; `uv run ruff format --check .` gives 113 files already formatted;
 `uv run pyright` gives 0 errors. Before implementation the new tests were RED: 9 failures (missing
 `cases` field, missing `allowlist` parameter, missing `cases` key in the CLI and API payloads).
+
+### L15
+
+Evidence gathered while closing T8, T10 and T11.
+
+**Independent verifier of `30bf95e` (the discard route)**, read-only, from `git archive` of the commit
+and of its parent, never the live worktree. Six items, all `[confirmed]` by execution:
+
+| Item | Verdict | Evidence |
+|---|---|---|
+| Discard ends a gate-waiting mission | PASS | `200`, `discarded`, worktree gone from disk and from `git worktree list`, branch kept |
+| I-4, the route cannot escape the repository | PASS | 8 escape ids all `404`, sentinel untouched, worktree list unchanged; a symlinked `.sonda/missions` refused too |
+| No provider needed, ledger untouched | PASS | every provider variable unset gives `200`; ledger sha256 identical before and after, every table at zero rows |
+| Discard and approve cannot interleave | PASS | 20 in-process races plus 3 over uvicorn: only `(approve 409, discard 200)` or `(approve 200, discard 409)`, always terminal |
+| No regression | PASS | 109 passed on the commit, 104 on its parent |
+| Unauthenticated loopback exposure | PASS with an advisory | binds 127.0.0.1 only, unknown ids create nothing, `mission.json` survives with enough evidence for a human |
+
+Advisories recorded, not fixed here: a discard recreates an empty `ledger.sqlite3` if the file was
+deleted; a mission started with `until="net"` ends non-terminal and neither approve nor discard moves
+it; and any page the user visits can fire a cross-origin POST at `127.0.0.1:7777` because no route
+checks `Origin` or a CSRF token. The last is a property of the whole API, not of this commit, and it
+now has one more destructive route behind it.
+
+Two probes from that report became durable tests in `39f25e8`, because the holes held but nothing
+pinned them.
+
+**Native review of `30bf95e`**, `review-6d038adc5ab33a6d`, base `0f0b53b4`, 3 paths, 146 changed
+lines, tier medium, lenses risk, resilience and reliability: **approved**, authority burned. One
+advisory, non-blocking, relayed verbatim: `R4-001` (resilience, WARNING) says the discard holds the
+serialization lock for the whole operation, so slow worktree cleanup delays other transitions. That is
+the price accepted deliberately when discard and approve share `gate_lock`: serialization over a
+crossed transition, in a local tool with one human per mission.
+
+**T10 and T11**, the two parallel units. The engine writer stopped before any edit because adding a
+field to `Mission` breaks the CLI payload-shape test and `tests/cli/` was outside its surfaces. The
+parent decision was to hand it that surface: a payload that gains a key updates the test that pins the
+payload, in the same unit, without loosening it to a subset check.
+
+The engine unit found one defect by reading before running it: `_from_record` built a plain `Sandbox`,
+so a cross-process approve would run pytest without the junit flags and re-parse the stale net report
+as the after side, which would show every case green. It builds a `JunitSandbox` now, and a test pins
+a skipped-to-passed case across a second runner. That is the failure this milestone has to fear most:
+green evidence about code that never ran, the same class as the bytecode defect in L7.
