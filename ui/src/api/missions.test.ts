@@ -121,3 +121,49 @@ describe("parseMission cases", () => {
     );
   });
 });
+
+describe("parseMission cases_refusal", () => {
+  const REFUSAL = {
+    side: "after",
+    reason: "outcome_mismatch",
+    tests: ["tests/test_x.py::test_y"],
+  };
+
+  it("parses the refusal of a refused table", () => {
+    const mission = parseMission({ ...MISSION, cases: [], cases_refusal: REFUSAL });
+    expect(mission.casesRefusal).toEqual({
+      side: "after",
+      reason: "outcome_mismatch",
+      tests: ["tests/test_x.py::test_y"],
+    });
+  });
+
+  it("leaves no refusal on a payload without the field", () => {
+    const mission = parseMission(MISSION);
+    expect(mission.casesRefusal).toBeNull();
+  });
+
+  it("refuses a refusal with an unknown side", () => {
+    expect(() =>
+      parseMission({ ...MISSION, cases_refusal: { ...REFUSAL, side: "middle" } }),
+    ).toThrow(MissionPayloadError);
+  });
+
+  it("refuses a refusal with an unknown reason", () => {
+    expect(() =>
+      parseMission({ ...MISSION, cases_refusal: { ...REFUSAL, reason: "forged" } }),
+    ).toThrow(MissionPayloadError);
+  });
+
+  it("refuses a refusal whose tests are not a list of strings", () => {
+    expect(() =>
+      parseMission({ ...MISSION, cases_refusal: { ...REFUSAL, tests: [7] } }),
+    ).toThrow(MissionPayloadError);
+  });
+
+  it("refuses a refusal that is not an object", () => {
+    expect(() => parseMission({ ...MISSION, cases_refusal: "outcome_mismatch" })).toThrow(
+      MissionPayloadError,
+    );
+  });
+});

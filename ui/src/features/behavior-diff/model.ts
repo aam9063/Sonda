@@ -7,9 +7,28 @@
  * present it as an inference, not as a fact.
  */
 
-import type { BehaviorCase } from "../../api/missions";
+import type { BehaviorCase, BehaviorDiffRefusal } from "../../api/missions";
 
 export type CaseVerdict = "unchanged" | "requested" | "unrequested";
+
+/** What the diff section shows: a refusal beats the cases, then the empty state. */
+export type DiffState = "refused" | "empty" | "table";
+
+/**
+ * The mapping the section renders from: a refusal is present beats the cases
+ * (the engine refused the whole table, so no row may be shown), a refusal
+ * absent with empty cases is the honest empty state, and anything else is the
+ * table.
+ */
+export function diffState(
+  cases: readonly BehaviorCase[],
+  refusal: BehaviorDiffRefusal | null,
+): DiffState {
+  if (refusal !== null) {
+    return "refused";
+  }
+  return cases.length === 0 ? "empty" : "table";
+}
 
 export function caseVerdict(behaviorCase: BehaviorCase): CaseVerdict {
   if (behaviorCase.before === behaviorCase.after) {

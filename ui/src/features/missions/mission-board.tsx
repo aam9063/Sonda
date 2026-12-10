@@ -2,7 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { JSX, ReactNode, SyntheticEvent } from "react";
 
 import { approveMission, discardMission, startMission, streamMissionEvents } from "../../api/missions";
-import type { BehaviorCase, Mission, MissionState, MissionStepName, MissionStepStatus } from "../../api/missions";
+import type {
+  BehaviorCase,
+  BehaviorDiffRefusal,
+  Mission,
+  MissionState,
+  MissionStepName,
+  MissionStepStatus,
+} from "../../api/missions";
 import { ApiError } from "../../api/client";
 import { translate } from "../../i18n";
 import type { Locale, TranslationKey } from "../../i18n";
@@ -28,12 +35,17 @@ export interface MissionBoardProps {
   locale: Locale;
   seed: MissionSeed | null;
   /**
-   * Slot the shell fills with the behaviour diff table of S9: features never
-   * import each other, so the board hands the cases over and keeps the data
-   * and the timing. It is called when the diff can exist, with the cases of
-   * the mission payload (an empty list for an honest empty state).
+   * Slot the shell fills with the behaviour diff section of S9: features never
+   * import each other, so the board hands the data over and keeps the timing.
+   * It is called when the diff can exist, with the cases of the mission payload
+   * and the table's refusal when the engine refused it (null otherwise): a
+   * refusal must reach the shell so the refused state renders instead of the
+   * empty state or a table.
    */
-  renderDiff?: (cases: readonly BehaviorCase[]) => ReactNode;
+  renderDiff?: (
+    cases: readonly BehaviorCase[],
+    casesRefusal: BehaviorDiffRefusal | null,
+  ) => ReactNode;
 }
 
 const STEP_NAME_KEYS: Record<MissionStepName, TranslationKey> = {
@@ -337,7 +349,7 @@ export function MissionBoard({ locale, seed, renderDiff }: MissionBoardProps): J
           </div>
           {showDiff ? (
             <div className="mt-3" data-testid="mission-diff">
-              {renderDiff(mission.cases)}
+              {renderDiff(mission.cases, mission.casesRefusal)}
             </div>
           ) : null}
         </div>

@@ -1,14 +1,22 @@
 import type { JSX } from "react";
 
-import type { BehaviorCase, CaseOutcome } from "../../api/missions";
+import type {
+  BehaviorCase,
+  BehaviorDiffRefusal,
+  BehaviorDiffRefusalReason,
+  BehaviorDiffRefusalSide,
+  CaseOutcome,
+} from "../../api/missions";
 import { translate } from "../../i18n";
 import type { Locale, TranslationKey } from "../../i18n";
-import { caseVerdict } from "./model";
+import { caseVerdict, diffState } from "./model";
 import type { CaseVerdict } from "./model";
 
 export interface BehaviorDiffProps {
   locale: Locale;
   cases: readonly BehaviorCase[];
+  /** Present only when the engine refused the whole table; the refused state beats the cases. */
+  refusal?: BehaviorDiffRefusal | null;
 }
 
 const COLUMN_KEYS: TranslationKey[] = [
@@ -39,6 +47,17 @@ const OUTCOME_KEYS: Record<CaseOutcome, TranslationKey> = {
 
 const VERDICT_ORDER: readonly CaseVerdict[] = ["unchanged", "requested", "unrequested"];
 
+const REFUSED_SIDE_KEYS: Record<BehaviorDiffRefusalSide, TranslationKey> = {
+  before: "behavior_diff.side.before",
+  after: "behavior_diff.side.after",
+};
+
+const REFUSED_REASON_KEYS: Record<BehaviorDiffRefusalReason, TranslationKey> = {
+  empty_channel: "behavior_diff.reason.empty_channel",
+  presence_mismatch: "behavior_diff.reason.presence_mismatch",
+  outcome_mismatch: "behavior_diff.reason.outcome_mismatch",
+};
+
 /** Colour never alone: every verdict pairs an icon with its text label. */
 const VERDICT_ICONS: Record<CaseVerdict, string> = {
   unchanged: "●",
@@ -53,9 +72,50 @@ const VERDICT_CLASSES: Record<CaseVerdict, string> = {
 };
 
 /** The table of per-test cases of S9, with its legend and honest empty state. */
-export function BehaviorDiff({ locale, cases }: BehaviorDiffProps): JSX.Element {
+export function BehaviorDiff({ locale, cases, refusal = null }: BehaviorDiffProps): JSX.Element {
   const title = translate(locale, "behavior_diff.title");
-  if (cases.length === 0) {
+  const state = diffState(cases, refusal);
+  if (state === "refused" && refusal !== null) {
+    return (
+      <section aria-label={title} data-testid="behavior-diff">
+        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</h3>
+        <div
+          className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 dark:border-amber-700 dark:bg-amber-950/40"
+          data-testid="behavior-diff-refused"
+        >
+          <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+            <span aria-hidden="true">⚠</span> {translate(locale, "behavior_diff.refused")}
+          </p>
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+            {translate(locale, "behavior_diff.refused.side.label")}{" "}
+            {translate(locale, REFUSED_SIDE_KEYS[refusal.side])}
+          </p>
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+            {translate(locale, "behavior_diff.refused.reason.label")}{" "}
+            {translate(locale, REFUSED_REASON_KEYS[refusal.reason])}
+          </p>
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+            {translate(locale, "behavior_diff.refused.tests")}
+          </p>
+          <ul className="mt-1 space-y-0.5">
+            {refusal.tests.map((test) => (
+              <li
+                className="font-mono text-xs text-slate-700 dark:text-slate-200"
+                data-testid="behavior-diff-refused-test"
+                key={test}
+              >
+                {test}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            {translate(locale, "behavior_diff.refused.inferred")}
+          </p>
+        </div>
+      </section>
+    );
+  }
+  if (state === "empty") {
     return (
       <section aria-label={title} data-testid="behavior-diff">
         <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</h3>
