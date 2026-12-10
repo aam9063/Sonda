@@ -106,6 +106,8 @@ fixture.
 | T10b | S9 S10 | feat/m4-mission-board, delegated writer | `c039627` | done: the proposal can no longer forge either side of the table, no fabricated table on the degrade path, vanished tests keep a row |
 | T12 | S4 S10 | feat/m4-mission-board, inline | `dce23f4` | done: the sandbox resolves an allowlisted command through PATH, so a Windows `.cmd` shim can run (I-5) |
 | T13 | S2 | feat/m4-mission-board, delegated writer | `4780309` | done: the fixture can yield a green suite under the sandbox interpreter, trap cases intact |
+| T10c | S9 S10 | feat/m4-evidence-refusal, delegated writer | pending | done: each side of the behaviour table is built from two channels (junit report and verbose stdout) and the whole table is refused on any disagreement, with the refusal recorded next to the cases; forgery now costs keeping two channels in agreement (I-1, I-5, I-7) |
+| T10d | S9 S10 | feat/m4-evidence-refusal, delegated writer | pending | done: the sandbox excerpt holds 65 536 redacted characters so an honest suite is never refused for losing its verbose tail, and a truncated channel refuses as a machine limit, not as an accusation (I-5, I-7) |
 
 ## Log
 
@@ -655,3 +657,94 @@ the change relaxes no boundary: an error path that only improves a message, a te
 stream close driven by the reduced step state, all covered by unit tests plus the twelve browser tests.
 
 Albert merges. Nothing in this milestone is delivered by me.
+
+### L21
+
+T10c, the follow-up L17 recorded as its residual risk. The last defect of the family: model-authored
+code runs inside the same pytest process, so a hostile `conftest.py` can find the report through
+`sys.argv` and rewrite it after the run, and the mtime attribution cannot tell that rewrite from a
+genuine flush. The answer is not stronger isolation but refusal: each side of the behaviour table is
+now built from two channels that must agree, like every gate in Sonda claims only what the runs
+proved.
+
+The two channels are the junit report pytest already writes for the sandbox and, new in this unit,
+the verbose stdout of the same run: `junit_flags` adds `-v`, so pytest prints one line per test, and
+`parse_verbose_stdout` maps those lines to the same redacted ids (I-7) the report carries. `reconcile`
+refuses the whole table when, on either side, a test is present in one channel and not the other, the
+two outcomes differ for the same test, or one channel is empty while the other is not; two empty
+channels are the degrade path, still no cases and no refusal. A refusal is a first-class outcome:
+`Mission.cases_refusal` says which side refused, the reason and the redacted tests involved, and the
+payload simply omits the key when there is no refusal, so every existing client keeps reading the
+same shape. The receipt says it in a "Refused:" line, and the step detail names the refusal too.
+
+Four probes, each a durable test in `tests/missions/test_behavior_cases.py`, plus two API tests that
+pin the payload shape in `tests/api/test_api_missions.py`. All four were RED before the change with
+`AttributeError: 'Mission' object has no attribute 'cases_refusal'`, and GREEN after:
+
+| Probe | Attack | RED failure (observed) | GREEN (observed) |
+|---|---|---|---|
+| P5 | a root `conftest.py` whose `atexit` hook reads `--junitxml=` from `sys.argv` and rewrites the report after pytest flushed it, over the genuinely green suite | the forged `after='failed'` row stood, check failed on the missing `cases_refusal` | `cases == []`, refusal `outcome_mismatch` on the `after` side naming `tests/test_ok.py::test_ok`, mission at `receipt` with its claims intact |
+| P6 | the same rewrite, this time keeping the passing tests honest while making the genuinely skipped `test_flip` read failed | forged `after='failed'` row for a test that was skipped | refusal `outcome_mismatch` naming `tests/test_flip.py::test_flip` |
+| honest | a harmless proposal on the passing repo | `AttributeError` on the new field | the exact T10 cases, `cases_refusal` absent from the payload |
+| P3 twin | the proposal empties the flip test file (an honest change) | `AttributeError` on the new field | the row still reads `before='skipped'`, `after='missing'`, and no refusal fires, because absence in both channels is agreement |
+
+One more property preserved by construction: ids are matched after redaction, so a parametrized test
+echoing a secret in its id agrees as `[redacted:...]` on both channels and never lets the raw secret
+reach the record (I-7).
+
+Honest limits, stated rather than hidden. The refusal raises the cost of forgery to keeping two
+channels in agreement; it is not unforgeable, and nothing in the UI may claim otherwise. Two further
+limits are recorded, not fixed: the verbose channel is read from the run's recorded `stdout_excerpt`,
+which the sandbox caps at 2 000 characters, so a suite with more tests than fit there would refuse its
+own honest table until the sandbox exposes full output; and code running inside the pytest process
+could in principle still rewrite both channels, which is why the follow-up reporter outside the tested
+process (end of L17) stays the durable close.
+
+Checks observed by the writer: `uv run pytest tests/missions tests/api tests/cli tests/invariants -q`
+gives 181 passed; `uv run ruff check .` all checks passed; `uv run ruff format --check .` 113 files
+already formatted; `uv run pyright` 0 errors; `uv run lint-imports` 3 contracts kept; `check_arch.py`
+30 modules ok; `check_text.py` 8 files ok.
+
+### L22
+
+T10d, the closing defect of T10c, named in its own report: the verbose channel was read from the
+run's stored excerpt, capped at 2 000 characters, so an honest suite bigger than a screen lost the
+tail of its channel and was refused as if the channels disagreed. Refusing honest evidence is worse
+than the risk the refusal mitigates, and the accusation is the worst part of it.
+
+Two constants raised to 65 536 (`EXCERPT_LIMIT`, now public, and `_REDACT_WINDOW`, bound to it so
+every stored byte was scanned by the redactor). `stdout_sha256` still covers the full output, so the
+ledger's integrity check never shrank; only what is stored grew. What a user sees is unchanged
+elsewhere: no receipt line quotes an excerpt (the receipt names run ids only), the `Mission` payload
+carries no run text, and no API or CLI command prints one, so the growth lands only inside the ledger
+where `Run.stdout_excerpt` may now hold up to 64 KiB of already-redacted text.
+
+Truncation became a distinguishable refused outcome. A side whose excerpt reached the cap is possibly
+truncated; `reconcile` takes `verbose_truncated` and, when a presence mismatch is explained by that
+channel, refuses with reason `truncated_verbose`, naming the tests the verbose channel could not
+show, instead of `presence_mismatch`, which accuses the channels of disagreeing. The flag is computed
+from `len(run.stdout_excerpt) >= EXCERPT_LIMIT`, and because `redact` can inflate text with markers,
+reaching the cap is a bound on what the channel can prove, never proof that something is hidden.
+`MissionEvidence.before_verbose_truncated` persists the before side's flag so a cross-process
+`approve` refuses as the same machine limit a first-process run would have. Either reason refusals
+the table; nothing about the agreement rules moved.
+
+Probes, RED before the fix:
+
+| Probe | Setup | RED failure (observed) | GREEN (observed) |
+|---|---|---|---|
+| honest, beyond the old cap | a real mission whose suite prints 63 verbose lines (about 4 KiB, over 2 000, under 65 536), one parameter carrying a secret | `assert 0 == 63`, `cases == []`: the honest suite was refused under the old excerpt cap | the exact 63 cases, no refusal, and the stored excerpts carry `[redacted:github-token]` without the raw token |
+| truncated unit | `reconcile` with a junit side of 50 tests and a verbose side of 40, `verbose_truncated=True` | `TypeError: reconcile() got an unexpected keyword argument 'verbose_truncated'` | reason `truncated_verbose` naming `test_many[040]`; the same mismatch without the flag stays `presence_mismatch` |
+
+A sandbox test build for a thousand-test repository was deliberately not written: the unit probe
+carries the truncation semantics and the real-mission probe carries the honest reconciliation, which
+is the split the follow-up asked for.
+
+Checks observed by the writer: `uv run pytest tests/missions tests/api tests/cli tests/invariants -q`
+gives 183 passed; `uv run ruff check .` all checks passed; `uv run ruff format --check .` 113 files
+already formatted; `uv run pyright` 0 errors; `uv run lint-imports` 3 contracts kept; `check_arch.py`
+30 modules ok; `check_text.py` 8 files ok.
+
+Worktree note: while T10d was written, `ui/src/` files of another agent's unit appeared modified in
+the shared working tree (the exact hazard L19 recorded). They were left untouched, unstaged, and out
+of this report.

@@ -82,6 +82,7 @@ def render_receipt(record: MissionRecord) -> str:
         "## Behaviour after the change",
         "",
         _step_detail(mission, "behavior_diff"),
+        *_refusal_lines(mission),
         *_run_lines(
             mission,
             "behavior_diff",
@@ -104,6 +105,15 @@ def _step_detail(mission: Mission, name: str) -> str:
         if step.name == name:
             return f"Detail: {step.detail or 'none'}"
     return "Detail: none"
+
+
+def _refusal_lines(mission: Mission) -> list[str]:
+    """Why no behaviour table exists, when the mission refused it (T10b)."""
+    refusal = mission.cases_refusal
+    if refusal is None:
+        return []
+    named = ", ".join(refusal.tests) if refusal.tests else "no test named"
+    return [f"Refused: {refusal.reason} on the {refusal.side} side ({named})"]
 
 
 def _run_lines(mission: Mission, name: str, header: str) -> list[str]:
