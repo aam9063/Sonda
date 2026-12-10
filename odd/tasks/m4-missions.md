@@ -655,3 +655,34 @@ the change relaxes no boundary: an error path that only improves a message, a te
 stream close driven by the reduced step state, all covered by unit tests plus the twelve browser tests.
 
 Albert merges. Nothing in this milestone is delivered by me.
+
+### L23
+
+The green acceptance line passed on Windows and failed only on the Linux runner, and finding out why took seven
+CI rounds. The honest ledger of those rounds, because five of them were not the product:
+
+| Round | What failed | Whose |
+|---|---|---|
+| 1 and 2 | the test expected the gate within its own 30 second limit, and then a union locator that Playwright refuses because `mission-stop-reason` always exists | mine |
+| 3 | a diagnostic that read the mission record through the editor link, which a stopped mission does not render | mine |
+| 4 | `ruff format` applied but not checked before pushing | mine |
+| 5 and 6 | **the derived allowlist ran `ng test` for a repository that merely depended on Angular** | the product |
+| 7 | a receipt assertion that converted the expected path to backslashes, which is wrong off Windows | mine |
+
+The product defect is the one worth keeping. `derive_allowlist` treated any `@angular/*` dependency as an Angular
+workspace, so it asked for `pnpm exec ng test --watch=false` in a repository with no CLI to run, and the fixture had
+to ship a fake `ng` binary to make the command green. The fake binary worked on Windows through `ng.cmd` and
+returned non zero on Linux, so no mission on the fixture could pass its net there.
+
+`a2618d9` separates the two facts: `StackDetection.angular_workspace` is true only when `angular.json` exists, and
+the allowlist asks for the CLI target only then. A manifest that depends on Angular falls back to the test script it
+declares, which is what a person would run. The fixture drops the fake binary and declares `test: node -e 0`. The
+Angular source trap that stack detection tests rely on is untouched and `angular` still reads true for it.
+
+What made the defect visible was not another test tweak but `2cef539`: the engine now puts the first line a failed
+command printed into the step's stop detail. "ng-test exited 1" was told and nothing else; "it printed: ..." is what
+turned seven guesses into one fact. A step that fails without saying why is the same complaint this milestone keeps
+earning from the board.
+
+Final state of the branch: CI green on both jobs, 497 Python tests, 140 UI tests and the twelve browser tests passing
+on the runner, and the green line of S2 asserted end to end over a real mission.
