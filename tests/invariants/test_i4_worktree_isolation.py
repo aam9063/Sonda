@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from scripts import make_fixture
+from sonda.ledger import Ledger
 from sonda.sandbox import Sandbox, SandboxViolationError, derive_allowlist
 from sonda.scan import detect_stack
 
@@ -14,7 +15,7 @@ from sonda.scan import detect_stack
 def test_every_write_lands_in_the_worktree_and_never_in_the_main_tree(
     sandbox_repo: Path, tmp_path: Path
 ) -> None:
-    sandbox = Sandbox(sandbox_repo)
+    sandbox = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"))
     worktree = sandbox.create(mission_id="m-1", slug="add-user-phone")
 
     (worktree / "changed.txt").write_text("mission work\n", encoding="utf-8")
@@ -27,7 +28,7 @@ def test_every_write_lands_in_the_worktree_and_never_in_the_main_tree(
 def test_the_main_tree_keeps_its_branch_and_gains_no_staged_change(
     sandbox_repo: Path, tmp_path: Path
 ) -> None:
-    sandbox = Sandbox(sandbox_repo)
+    sandbox = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"))
 
     sandbox.create(mission_id="m-1", slug="add-user-phone")
     (sandbox.worktree / "changed.txt").write_text("mission work\n", encoding="utf-8")
@@ -49,9 +50,9 @@ def test_no_derived_command_can_rewrite_history_or_the_remote(sandbox_repo: Path
     [("git", "push", "origin", "main"), ("git", "reset", "--hard"), ("bash", "-c", "true")],
 )
 def test_a_mission_cannot_run_a_history_or_shell_command(
-    sandbox_repo: Path, argv: tuple[str, ...]
+    sandbox_repo: Path, tmp_path: Path, argv: tuple[str, ...]
 ) -> None:
-    sandbox = Sandbox(sandbox_repo)
+    sandbox = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"))
     sandbox.create(mission_id="m-1", slug="add-user-phone")
 
     with pytest.raises(SandboxViolationError):

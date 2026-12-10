@@ -115,15 +115,15 @@ def derive_allowlist(detection: StackDetection) -> list[AllowedCommand]:
 class Sandbox:
     """A mission's linked worktree and the bounded runner that executes in it.
 
-    The ledger records every run, so the mission can cite command evidence (I-2)
-    without the runner knowing how claims are built.
+    The ledger is required, not optional: every run has to be recorded before the
+    caller sees it (I-5), so a sandbox that cannot record must not exist.
     """
 
     def __init__(
         self,
         repo: Path,
         *,
-        ledger: Ledger | None = None,
+        ledger: Ledger,
         allowlist: Sequence[AllowedCommand] | None = None,
     ) -> None:
         self._repo = Path(repo)
@@ -235,8 +235,7 @@ class Sandbox:
             duration_ms=duration_ms,
             started_at=started_at,
         )
-        if self._ledger is not None:
-            self._ledger.add_run(run)
+        self._ledger.add_run(run)
         return run
 
     def remove(self) -> None:

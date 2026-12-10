@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,10 @@ def test_an_allowlisted_command_is_executed_and_recorded(
 
     assert run.exit_code == 0
     assert _recorded(tmp_path) == ["pytest"]
+
+
+def test_a_sandbox_cannot_exist_without_a_ledger() -> None:
+    assert inspect.signature(Sandbox).parameters["ledger"].default is inspect.Parameter.empty
 
 
 @pytest.mark.parametrize(
