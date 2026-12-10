@@ -82,7 +82,7 @@ fixture.
 | T1 | S4 S10 S11 | feat/m4-sandbox, inline | `284dfa0`, `2a5415e` | done: worktree on `sonda/<slug>`, allowlist, timeouts, cleanup, `Run` per command (I-4, I-5) |
 | T2 | S4 S10 S11 | feat/m4-sandbox, inline | `ef0ac10`, `4e27dc4` | done: redaction of a run excerpt (I-7), independent verifier run |
 | T3 | S6 S10 S11 | feat/m4-sandbox, inline | `288d7bd` | done: `llm` client, schema-validated output, always `inferred` (I-1, I-7) |
-| T4 | S5 S10 | feat/m4-missions, delegated writer | pending | `missions` state machine with the approval gate and the `red_net` stop (I-6, I-9) |
+| T4 | S5 S10 | feat/m4-missions, delegated writer | `1d3cc7a`, `3f5f718` | done: `missions` state machine with the approval gate and the `red_net` stop (I-6, I-9) |
 | T5 | S5 S9 S10 | feat/m4-missions | pending | mission receipt `receipt.md` and persisted mission record |
 | T6 | S7 | feat/m4-missions | pending | `sonda mission "<intent>" [--until net\|proposal]` and `approve\|discard` with Rich and `--json` |
 | T7 | S8 S12 | feat/m4-mission-ui | pending | `POST /api/missions`, `GET /api/missions/{id}/events` (SSE), `POST /api/missions/{id}/approve` |
@@ -183,3 +183,48 @@ Three of them are about the model client and are answered with a decision rather
 - `R3-001` (greedy `{...}` scan on a malformed answer): the answer is bounded by the provider's
   max tokens and every response is validated by a schema right after, so the scan cost is not on a
   path a user can feel. Kept simple on purpose.
+
+### L6
+
+T4 was delegated to one writer with the public contract fixed in advance, because the CLI and the API
+have to consume it unchanged, and because the context backstop had already fired.
+
+What the unit decided:
+
+- The gate is a step state, not a separate flag: the mission stays in `net` with the `proposal` step
+  `waiting_approval`, and `approve` refuses anything that is not in exactly that state. A boolean
+  would have allowed a second way in.
+- The net writes its test inside the worktree through the same containment helper the proposal
+  edits use, so there is one answer to "is this path inside".
+- Model output reaches the ledger only as `inferred` with `basis="llm:<call_id>"` and the `run_ids`
+  that prove the suite ran. The ledger's own I-1 check stays the last line of defence.
+
+The native review of this unit is **not closed**. It captured the risk, resilience and reliability
+lenses, the refuter raised two blockers, the correction was declared at 156 of 200 lines and
+committed as `3f5f718`, and the lineage now sits at `targeted_validation_required`. Every submission
+of the validator `collectBinding` the facade prints is rejected as stale, with a hash that never
+matches the one the facade reports as current, while the reviewer, refuter and correction-plan slots
+of the same lineage all accepted their bindings. That is a defect in the binding for that slot, not
+a verdict on the code, and no verdict was invented to get past it.
+
+The two refuter findings, which the correction addresses:
+
+- `R4-001` (BLOCKER, introduced): unhandled exceptions during sandbox file writes and subprocess
+  execution leaked worktree resources and left the mission record unrecoverable.
+- `R4-002` (BLOCKER, introduced): `_ask` only caught `LlmError`, so a `TimeoutError`, a
+  `RuntimeError` or a pydantic failure propagated uncaught, skipped the cleanup and leaked the
+  sandbox directory.
+
+The independent verifier for T4 confirmed I-6, I-9, I-4 and I-1 by command, and found the same class
+of defect from the other side: an `OSError` while writing the characterisation test escaped
+`start()` and left the mission half-open. `3f5f718` closes that too.
+
+Open follow-ups this milestone still owes, none of them a reason to hold the two published slices:
+
+1. A direct test for the `OSError` write path, which the correction fixes but only covers indirectly.
+2. Model-authored net test code runs under the allowlisted `pytest` and can write outside the
+   worktree. That is I-5's execution threat model, and the answer belongs to the sandbox, not to a
+   path check in the mission.
+3. A net file that pytest does not collect can still produce a green net, so the receipt could claim
+   a characterisation test passed without it having run. The net should assert the file was collected.
+4. The validator binding defect above, which blocks closure of this lineage.
