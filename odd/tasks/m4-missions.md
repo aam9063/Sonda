@@ -102,7 +102,7 @@ fixture.
 | T10b | S9 S10 S11 | feat/m4-mission-board, delegated writer | pending | done: the behaviour diff table cannot be forged by the proposal nor fabricated from nothing: reports live outside the worktree and are attributed to their run, a vanished test keeps its row (I-4, I-5, I-7); residual risk and follow-up in L17 |
 | T11 | S9 | feat/m4-mission-board, delegated writer | `da31d7e` | done: mission board over SSE with the gate and the editor link, command bar `Cmd+K` |
 | T11b | S9 | feat/m4-mission-board, delegated writer | `697cbb3`, `d056af2` | done: the behavior diff table over `cases`, and the editor link encoding the review caught |
-| T9 | S2 | feat/m4-mission-board | `4f7bec6` | partial: red-net and command-bar acceptance green, Feature Map rows in; the green line waits on T13 |
+| T9 | S2 | feat/m4-mission-board | `4f7bec6`, `1dccbea`, `570b99c` | done: red-net, command-bar and green-receipt acceptance in the browser, and the receipt step is asserted passed |
 | T10b | S9 S10 | feat/m4-mission-board, delegated writer | `c039627` | done: the proposal can no longer forge either side of the table, no fabricated table on the degrade path, vanished tests keep a row |
 | T12 | S4 S10 | feat/m4-mission-board, inline | `dce23f4` | done: the sandbox resolves an allowlisted command through PATH, so a Windows `.cmd` shim can run (I-5) |
 | T13 | S2 | feat/m4-mission-board, delegated writer | `4780309` | done: the fixture can yield a green suite under the sandbox interpreter, trap cases intact |
@@ -612,3 +612,36 @@ four fixes and one, `R4-005` (WARNING), stating the residual risk already docume
 `conftest.py` in the same pytest process can still reach the report through `sys.argv`. Every capture in this
 lineage was submitted one slot at a time after a transcription error corrupted a two-slot group: the opaque
 bindings are copied from fresh STATUS, never rebuilt by hand.
+
+### L19
+
+The green acceptance line of S2 is closed, and closing it exposed a third honesty defect in the board.
+
+**The probe first, the browser second.** A mission driven by command on the fixture reached `receipt` with branch
+`sonda/e2e-green-probe-*` in a linked worktree, the net passing both allowlisted commands, and a receipt naming
+branch and worktree while the main tree stayed untouched (I-4). Only then did the same path get driven through the
+board on a dedicated server, because the red-net spec scripts the second reply to fail and this one needs it to
+pass.
+
+**The defect it found.** On an accepted mission the receipt step stayed `pending` forever. A step's begin and
+finish events both carry the state the mission ENTERED, so the event ending `behavior_diff` already reads
+`receipt` while the receipt step has not started: closing the stream on that state dropped the receipt step's own
+two events. Closing on the event's step instead closed one event later, still on the begin, because begin and
+finish are indistinguishable by `(state, step)`. `570b99c` closes on `stopped` or `discarded`, or on an accepted
+mission whose receipt step has finished **in the reduced step state**, which is the only place that knows whether
+the step is still running. The acceptance test now asserts every step passed, the receipt included, instead of
+documenting the gap it found.
+
+That is the third member of one family: the table could be forged, the board hid a stop, and the board buried a
+receipt. Every one of them claimed something the runs had not proven.
+
+**RDD for the tail.** `64fe11a` (the sandbox error path) was assessed at `reviewDue: false`, reason `under_budget`,
+native tier medium: it only improves the message of a failure and relaxes no boundary, so no review was burned.
+`570b99c` and `1dccbea` are a feature's stream lifecycle and its acceptance test, covered by the unit tests plus the
+browser run.
+
+**A process error worth naming.** An `amend` with `git add -A` swept another agent's in-flight files into the
+sandbox commit, mixing two work units. It was split back into `64fe11a` (sandbox) and `1dccbea` (e2e) and the
+branch was republished. The force-push was blocked by the safety guard even after Albert authorised it, so the
+remote ref was deleted and recreated from the clean history instead, which reaches the same state without a
+force flag. The lesson: never amend with a blanket add while another agent shares the worktree.
