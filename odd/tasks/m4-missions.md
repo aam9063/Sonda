@@ -260,3 +260,30 @@ sandbox run now inherits `PYTHONDONTWRITEBYTECODE`, and two tests pin it: a run 
 
 That failure is worth remembering as a product finding, not a flaky test: a run that reports green
 against source it never loaded is exactly the false evidence this product exists to refuse.
+
+### L8
+
+Native review of the T5 and T6 slice (`review-a1d6154bbca2213b`, base `d084494`, 11 paths, 1406
+changed lines, tier medium, four lenses). It ended **escalated**, which is terminal and informational:
+no correction, no approval, and delivery stays with ordinary repository policy.
+
+The path there, because two provider defects shaped it:
+
+1. The first group run submitted `review-risk` and `review-resilience`, then the provider refused the
+   `review-readability` submission at admission: the reviewer had produced a field the schema does
+   not allow (`decode reviewer result: json: unknown field "evidence"`). The payload is preserved
+   under `.git/gentle-ai/rejected-results/`. The refusal consumed no slot.
+2. A fresh STATUS reoffered exactly the two remaining slots; both were captured on the next run.
+3. The refuter then closed the lineage as `escalated`: `R4-001` came back **refuted** with the proof
+   line `probe unavailable on pi`, and `R4-002` was escalated for `unknown_causality`. The finding
+   text was not returned to the caller in this outcome, so it is not recorded here rather than
+   guessed at.
+
+What that means for this milestone: the review did not approve this slice and did not ask for a
+correction; it also did not produce a finding anyone can act on, because the one that mattered could
+not be pinned and the other could not be probed. The honest record is a gap, not a pass.
+
+A separate refusal earlier in the same session, on the missions state machine lineage
+(`review-105b1054fcde98cc`), is still open: that lineage sits at `targeted_validation_required` and
+rejects the validator binding the facade itself prints. Both are provider-side and worth one defect
+report together, if Albert wants it filed.
