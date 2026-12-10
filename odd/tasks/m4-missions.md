@@ -85,7 +85,8 @@ fixture.
 | T4 | S5 S10 | feat/m4-missions, delegated writer | `1d3cc7a`, `3f5f718` | done: `missions` state machine with the approval gate and the `red_net` stop (I-6, I-9) |
 | T5 | S5 S9 S10 | feat/m4-missions, delegated writer | `cbf06b4` | done: mission record `mission.json` and redacted `receipt.md` |
 | T6 | S7 | feat/m4-missions, delegated writer | `cbf06b4` | done: `sonda mission` with `--until`, `--json`, `--no-llm`, `approve` and `discard` |
-| T7 | S8 S12 | feat/m4-mission-ui | pending | `POST /api/missions`, `GET /api/missions/{id}/events` (SSE), `POST /api/missions/{id}/approve` |
+| T7 | S8 S12 | feat/m4-mission-ui, delegated writer | `dbd5e80` | done: `POST /api/missions`, `GET /api/missions/{id}/events` (SSE), `POST /api/missions/{id}/approve`, merged in PR #18 |
+| T7b | S8 S10 S12 | fix/m4-approval-gate, inline | `c86a182` | done: the approval gate is crossed once under concurrent approvals (I-9), found by a RED test |
 | T8 | S9 | feat/m4-mission-ui | pending | mission board, behavior diff and command bar (`Cmd+K`) |
 | T9 | S2 | feat/m4-mission-ui | pending | Playwright acceptance on fixture-shop and Feature Map rows |
 
@@ -287,3 +288,36 @@ A separate refusal earlier in the same session, on the missions state machine li
 (`review-105b1054fcde98cc`), is still open: that lineage sits at `targeted_validation_required` and
 rejects the validator binding the facade itself prints. Both are provider-side and worth one defect
 report together, if Albert wants it filed.
+
+### L9
+
+Resumed after PR #18 (`feat/m4-mission-ui`) was merged into `dev` at `dd02f3f`. Verified before
+touching anything, `[confirmed]`: `f2631b1` and `dbd5e80` are ancestors of the merged `dev`, so T7
+and the Feature Map rows are in. `ui/src/features/` still holds only `radar`, `evidence`,
+`table-view`, `impact` and `trace`, and `ui/e2e/` only the M2 and M3 specs, so T8 and T9 are the
+remaining work of this milestone.
+
+The previous session stopped with an uncommitted addition to `tests/api/test_api_missions.py`. It
+held two tests, and both were wrong for different reasons:
+
+- `test_two_concurrent_approves_walk_the_gate_once` was a real RED: two concurrent approvals both
+  returned 200. `[confirmed]` Cause: each request built its own `MissionRunner` and read the mission
+  record from disk, so both requests found the gate open and both walked the proposal. That is an
+  I-9 hole, not a test artefact: a double click in the mission board applies the proposal twice.
+- `test_the_events_of_one_mission_never_repeat_a_seq` **hung forever** instead of failing, which is
+  what stopped the session. `[confirmed]` Cause: it streamed a mission still waiting at the gate, and
+  an SSE stream for a non terminal mission is designed to stay open. It was also redundant, because
+  `test_after_approval_the_stream_replays_the_whole_history_and_closes` already asserts
+  `seq == range(1, n + 1)`. Dropped, and its useful part folded into the gate test.
+
+T7b is fixed in `c86a182`: an application level lock around the approval path, so the second
+approval reloads a record past the gate and gets 409. The test asserts the observable effects
+(one 200 and one 409, a gapless event sequence with exactly one `proposal` step, a mission at
+`receipt`) and it fails on the previous code, `[confirmed]` by reverting the fix and running it.
+Verifier: `pytest tests/api` 40 passed, `tests/missions` and `tests/invariants` 64 passed, ruff and
+pyright clean.
+
+Follow-up this unit does **not** close: the lock is per process, so a `sonda mission approve` in a
+terminal can still race the server. The honest fix is a compare and set on the record's gate state,
+which belongs to `missions` rather than to `api`, and it should land with T8 when the board makes
+concurrent approvals reachable from the UI.
