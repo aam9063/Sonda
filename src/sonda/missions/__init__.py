@@ -372,6 +372,7 @@ class MissionRunner:
                     detail=(
                         f"{command.key} exited {run.exit_code}: the net must be green "
                         "before any proposal (I-6)"
+                        + _printed(run.stdout_excerpt)
                     ),
                 )
                 return
@@ -692,6 +693,19 @@ def _record_report_path(repo: Path, mission_id: str, name: str) -> Path | None:
     if not name or Path(name).is_absolute() or "/" in name or "\\" in name or ".." in name:
         return None
     return record_dir(repo, mission_id) / name
+
+
+def _printed(excerpt: str) -> str:
+    """The first line the command printed, for a detail a human can act on.
+
+    The excerpt arrives already redacted from the sandbox (I-7), so quoting it
+    cannot leak a secret; a command that printed nothing adds nothing.
+    """
+    for line in excerpt.splitlines():
+        stripped = line.strip()
+        if stripped:
+            return f"; it printed: {stripped}"
+    return ""
 
 
 def _reason(error: BaseException) -> str:
