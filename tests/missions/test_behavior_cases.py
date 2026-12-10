@@ -497,3 +497,33 @@ def test_a_truncated_verbose_channel_is_a_machine_limit_not_an_accusation() -> N
     assert "tests/test_many.py::test_many[040]" in truncated.tests
     assert isinstance(refused, BehaviorDiffRefusal)
     assert refused.reason == "presence_mismatch"
+
+
+def test_a_truncated_channel_refuses_even_when_the_sets_agree() -> None:
+    """A report trimmed to the visible set cannot become a table.
+
+    A channel that hit its cap cannot prove a test is absent, so a forged
+    report trimmed to what the truncated stdout still shows would otherwise
+    produce a table full of false "missing" rows. Both channels agreeing on a
+    truncated side is still no evidence, so the side is refused.
+    """
+    junit = _junit_map(3)
+    verbose: dict[str, CaseOutcome] = {
+        test_id: outcome for index, (test_id, outcome) in enumerate(junit.items()) if index < 2
+    }
+
+    refusal = reconcile("after", junit, verbose, verbose_truncated=True)
+
+    assert isinstance(refusal, BehaviorDiffRefusal)
+    assert refusal.reason == "truncated_verbose"
+
+
+def test_an_outcome_mismatch_wins_over_truncation() -> None:
+    """A disagreement both channels can see is provable, so it is named as one."""
+    junit: dict[str, CaseOutcome] = {"tests/test_one.py::test_one": "passed"}
+    verbose: dict[str, CaseOutcome] = {"tests/test_one.py::test_one": "failed"}
+
+    refusal = reconcile("after", junit, verbose, verbose_truncated=True)
+
+    assert isinstance(refusal, BehaviorDiffRefusal)
+    assert refusal.reason == "outcome_mismatch"
