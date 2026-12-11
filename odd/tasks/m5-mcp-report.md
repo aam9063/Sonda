@@ -42,7 +42,7 @@ estado, cómo se ejecutan los tests, la zona más caliente, quién la mantiene).
 | T2 | S1 S3 S5 | feat/m5-mcp-report, delegated writer | pending | pending: `sonda mcp` stdio server with the 7 tools, no approval (I-9) |
 | T3 | S1 S4 S5 | feat/m5-mcp-report, inline | pending | done: `/api/tour` returns the five confirmed-only stops (entry points, state, tests, maintainer, hottest zone); 3 tests in `tests/api/test_api_tour.py` |
 | T4 | S1 S5 | feat/m5-mcp-report, inline | pending | done: `/api/explain` returns a model explanation of one node, always `inferred` with basis `llm:<call_id>` (I-1); 3 tests in `tests/api/test_api_explain.py` |
-| T5 | S1 S4 | feat/m5-mcp-report, delegated writer | pending | pending: tour UI feature with the five stops and the `Shift+T` shortcut |
+| T5 | S1 S4 | feat/m5-mcp-report, delegated writer | pending | done: tour UI overlay (header button `Tour` + `Shift+T`) walks the five stops; 13 UI tests (parser + component), typecheck and lint clean; e2e spec written but not run |
 | T6 | S2 | feat/m5-mcp-report, inline | pending | pending: MCP smoke test and the report fresh-only/inferred acceptance |
 
 ## Log
@@ -76,3 +76,13 @@ missing provider 400. The mission llm helper was renamed `_llm_client` and reuse
 in `tests/api/test_api_explain.py` (inferred explanation, 404, 400 without a provider), the 56-test
 API suite green; `ruff check .` clean, `pyright` 0 errors, `lint-imports` 3 contracts kept,
 `check_arch.py` 31 modules ok.
+
+### L5
+
+T5 implemented by the delegated writer. The header "Tour" button and `Shift+T` open a modal overlay
+that loads `GET /api/tour` and walks the five stops with prev/next and a progress counter; each stop's
+confirmed, fresh claims show with tag/freshness badges. The keyboard handler keeps `T` (trace) and
+`Cmd/Ctrl+K` (command bar) intact, and the handler is inert while the tour is open. Evidence: RED
+observed (two missing-module suites), then GREEN: `pnpm -C ui test` 153 passed, `pnpm -C ui
+typecheck` clean, `pnpm -C ui lint` clean. The Playwright e2e spec (`ui/e2e/m5-tour.spec.ts`) is
+written but not executed: it needs the live dev build plus both servers.

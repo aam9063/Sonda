@@ -121,5 +121,14 @@
   "commandbar.label": "Barra de comandos",
   "commandbar.placeholder": "Escribí una misión o un comando...",
   "commandbar.hint.views": "cambian la vista",
-  "commandbar.hint.mission": "Cualquier otro texto arranca una misión al apretar Enter."
+  "commandbar.hint.mission": "Cualquier otro texto arranca una misión al apretar Enter.",
+  "tour.label": "Tour de primer día",
+  "tour.open": "Tour",
+  "tour.shortcut": "Shift+T",
+  "tour.loading": "Cargando el tour...",
+  "tour.error": "No se pudo cargar el tour.",
+  "tour.progress": "Avance del tour",
+  "tour.close": "Cerrar",
+  "tour.prev": "Anterior",
+  "tour.next": "Siguiente"
 }
