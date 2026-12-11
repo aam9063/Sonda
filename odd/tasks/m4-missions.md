@@ -111,7 +111,7 @@ fixture.
 | T14 | S10 | feat/m4-sandbox-stderr, delegated writer | pending | done: a command whose failure is only on stderr is recorded and quoted: `Run.stderr_excerpt` (redacted like stdout, I-7), persisted through a one-shot ledger migration, and the red-net stop detail falls back to it when stdout printed nothing (I-5, I-7) |
 
 | T15 | S4 S10 | feat/m4-sandbox-offline, delegated writer | pending | done: every pnpm derived command carries `--config.verify-deps-before-run=false`, so a script run can never install dependencies or reach the network from a foreign worktree (I-4, I-5) |
-| T17 | S9 S10 S11 | feat/m4-reporter, inline | pending | pending: the durable close of F3 - a Sonda-owned pytest reporter streams each test's final outcome to the parent over a loopback socket, read during the run, and the behaviour table is refused when the junit report, the verbose stdout and the stream disagree (I-1, I-5, I-7) |
+| T17 | S9 S10 S11 | feat/m4-reporter, inline | `d62bb57`, `d21ff55` | done: the durable close of F3 - a Sonda-owned pytest reporter streams each test's final outcome to the parent over a loopback socket, read during the run, and the behaviour table is refused when the junit report, the verbose stdout and the stream disagree (I-1, I-5, I-7) |
 
 ## Log
 
@@ -929,3 +929,24 @@ write a forged line. The parent's stream parser refuses any duplicate nodeid (a 
 so a late forgery is a refusal, not a table; forging still requires suppressing the reporter's own
 write (monkeypatching Sonda's plugin), which is a higher cost, never an impossibility. The UI and the
 docs must keep reading the table as `inferred`, never "infalsificable".
+
+Implementation and evidence, `[confirmed]`:
+
+- Commits: `d62bb57` (the reporter stream and three-way reconcile) and `d21ff55` (two unit tests
+  pinning `parse_report_stream`: a duplicate nodeid raises `StreamForgeryError`, and a secret in a
+  test id is redacted).
+- RED observed before the stream leg was wired: with `stream=None` the forging-both probe stood as a
+  forged table of three cases (`test_ok` read failed), so `assert finished.cases == []` failed;
+  with the stream leg in, the same probe is refused as `outcome_mismatch` naming `test_ok`.
+- Checks observed by the writer: `uv run pytest -q` gives 526 passed before the two parser unit
+  tests; `tests/missions/test_behavior_cases.py -q` gives 21 passed after them; `ruff check` All
+  checks passed; `ruff format --check .` 114 files formatted; `pyright` 0 errors; `lint-imports`
+  3 contracts kept; `check_arch.py` 30 modules ok; `check_text.py` 8 files ok.
+- RDD: assessed high (agent escalation item 2, security), `reviewDue: true`. Native review lineage
+  `review-65941087005fd79e` (lenses risk, resilience, reliability) closed `approved`, authority
+  burned. Five advisory findings, all non-blocking: `R4-001` (CRITICAL, resilience) was refuted by
+  the provider refuter as a false positive (`_decode(None)` returns `""`, no crash); `R3-001`
+  (thread join timeout falls back to a refusal), `R3-002` and `R4-002` (unparseable stream lines
+  are dropped and the downstream mismatch refuses), and `R3-003` (no unit test for the stream
+  parser boundaries) are informational, the last one addressed by `d21ff55`.
+- Independent verifier (`gentle-ai-verify`) is running its own probes; its verdict is appended next.
