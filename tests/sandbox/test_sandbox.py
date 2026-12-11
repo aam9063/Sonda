@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sys
 from pathlib import Path
 
 import pytest
+from tests import support_repos
 
 from scripts import make_fixture
 from sonda.ledger import Ledger
@@ -19,7 +21,7 @@ from sonda.sandbox import (
     SandboxViolationError,
     derive_allowlist,
 )
-from sonda.scan import detect_stack
+from sonda.scan import StackDetection, detect_stack
 
 
 def _sandbox(repo: Path, tmp_path: Path) -> Sandbox:
@@ -96,7 +98,106 @@ def test_allowlist_offers_the_typescript_test_command(tmp_path: Path) -> None:
 
     allowlist = derive_allowlist(detect_stack(repo))
 
-    assert ("pnpm", "-C", "ui", "test") in {command.argv for command in allowlist}
+    assert (
+        "pnpm",
+        "-C",
+        "ui",
+        "--config.verify-deps-before-run=false",
+        "test",
+    ) in {command.argv for command in allowlist}
+
+
+@pytest.mark.parametrize(
+    ("detection", "expected_argv"),
+    [
+        (
+            StackDetection(python=False, typescript=True, angular=True, manifests=["package.json"]),
+            ("pnpm", "--config.verify-deps-before-run=false", "test"),
+        ),
+        (
+            StackDetection(
+                python=False, typescript=True, angular=True, manifests=["web/package.json"]
+            ),
+            ("pnpm", "-C", "web", "--config.verify-deps-before-run=false", "test"),
+        ),
+        (
+            StackDetection(
+                python=False,
+                typescript=True,
+                angular=True,
+                angular_workspace=True,
+                manifests=["web/package.json"],
+            ),
+            (
+                "pnpm",
+                "-C",
+                "web",
+                "--config.verify-deps-before-run=false",
+                "exec",
+                "ng",
+                "test",
+                "--watch=false",
+            ),
+        ),
+    ],
+)
+def test_every_pnpm_derived_command_carries_the_no_install_lever(
+    detection: StackDetection, expected_argv: tuple[str, ...]
+) -> None:
+    """A pnpm script run must never install or fetch from a foreign worktree.
+
+    pnpm's pre-run dependency check installs missing packages before a script,
+    writing ``node_modules`` and reaching the network (I-4, I-5). The derived
+    command disables that check, so the run is the declared command alone.
+    """
+
+    assert expected_argv in {command.argv for command in derive_allowlist(detection)}
+
+
+def test_the_fixture_derived_test_command_runs_without_installing(tmp_path: Path) -> None:
+    repo = tmp_path / "fixture-shop"
+    make_fixture.build(repo)
+    sandbox = _sandbox(repo, tmp_path)
+    worktree = sandbox.create(mission_id="m1", slug="fixture-no-install")
+    commands = {command.key: command for command in derive_allowlist(detect_stack(worktree))}
+
+    run = sandbox.run(commands["pnpm-test"].argv)
+
+    assert run.exit_code == 0
+    assert list(worktree.rglob("node_modules")) == []
+    assert list(worktree.rglob("pnpm-lock.yaml")) == []
+    assert list(repo.rglob("node_modules")) == []
+    assert list(repo.rglob("pnpm-lock.yaml")) == []
+    assert _runs(tmp_path) == [run.id]
+
+
+def test_a_missing_dependency_fails_legibly_instead_of_fetching(tmp_path: Path) -> None:
+    """A run whose package is absent fails and installs nothing.
+
+    The module error itself goes to stderr, which a `Run` does not record, so
+    the recorded excerpt is asserted at the level the sandbox can show: the
+    failed lifecycle marker of the declared `test` script.
+    """
+    package = json.dumps(
+        {
+            "name": "needs-install",
+            "version": "0.1.0",
+            "dependencies": {"ms": "^2.1.3"},
+            "scripts": {"test": "node -e \"require('ms'); console.log('deps present')\""},
+        },
+        indent=2,
+    )
+    repo = support_repos.build_repo(tmp_path / "needs-install", {"web/package.json": package})
+    sandbox = _sandbox(repo, tmp_path)
+    worktree = sandbox.create(mission_id="m1", slug="no-install")
+    commands = {command.key: command for command in derive_allowlist(detect_stack(worktree))}
+
+    run = sandbox.run(commands["pnpm-test"].argv)
+
+    assert run.exit_code != 0
+    assert list(worktree.rglob("node_modules")) == []
+    assert "ELIFECYCLE" in run.stdout_excerpt
+    assert _runs(tmp_path) == [run.id]
 
 
 @pytest.mark.parametrize(
@@ -436,8 +537,6 @@ def test_an_angular_dependency_alone_does_not_get_the_cli_command() -> None:
     A manifest that lists `@angular/*` but ships no `angular.json` has no `ng`
     to run, so the derived command is the test script the manifest declares.
     """
-    from sonda.scan import StackDetection
-
     dependency_only = StackDetection(
         python=False, typescript=True, angular=True, manifests=["web/package.json"]
     )
