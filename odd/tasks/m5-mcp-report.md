@@ -43,7 +43,7 @@ estado, cómo se ejecutan los tests, la zona más caliente, quién la mantiene).
 | T3 | S1 S4 S5 | feat/m5-mcp-report, inline | pending | done: `/api/tour` returns the five confirmed-only stops (entry points, state, tests, maintainer, hottest zone); 3 tests in `tests/api/test_api_tour.py` |
 | T4 | S1 S5 | feat/m5-mcp-report, inline | pending | done: `/api/explain` returns a model explanation of one node, always `inferred` with basis `llm:<call_id>` (I-1); 3 tests in `tests/api/test_api_explain.py` |
 | T5 | S1 S4 | feat/m5-mcp-report, delegated writer | pending | done: tour UI overlay (header button `Tour` + `Shift+T`) walks the five stops; 13 UI tests (parser + component), typecheck and lint clean; e2e spec written but not run |
-| T6 | S2 | feat/m5-mcp-report, inline | pending | pending: MCP smoke test and the report fresh-only/inferred acceptance |
+| T6 | S2 | feat/m5-mcp-report, inline | pending | done: stdio smoke test drives `python -m sonda.mcp` through the MCP SDK client; report fresh-only/inferred verified; Feature Map updated |
 
 ## Log
 
@@ -104,3 +104,12 @@ each returning JSON (payload or `{"error": ...}`), importing services directly a
 3 tests in `tests/mcp/test_mcp.py` (the 7 tools and no approval, a JSON error instead of a crash, and
 `sonda_scan` returns the map). Full suite 548 passed; `ruff`, `pyright`, `lint-imports`,
 `check_arch.py`, `check_text.py` all green.
+
+### L7
+
+T6, the acceptance. The report half was verified in T1 (only fresh claims, `inferred` marked) and by a smoke run over
+the fixture. The MCP half is a stdio smoke test (`tests/mcp/test_stdio.py`) that spawns `python -m sonda.mcp` and drives
+it through the MCP SDK client the way an external agent would: initialize, list the seven tools, and run `sonda_scan`
+on a fixture, with `asyncio.wait_for` timeouts so a broken handshake fails instead of hanging. The Feature Map gained
+the first-day tour and node-explanation entries, plus the `sonda report` and `sonda-mcp` rows in the CLI and API
+sections.
