@@ -85,14 +85,14 @@ export function CommandBar({ locale, onClose, onCommand }: CommandBarProps): JSX
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/60 pt-24"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-sonda-bg/60 pt-24"
       onClick={handleBackdropClick}
       onKeyDown={handleKeyDown}
     >
       <section
         aria-label={translate(locale, "commandbar.label")}
         aria-modal="true"
-        className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+        className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-2 shadow-xl dark:border-sonda-line dark:bg-sonda-surface"
         data-testid="command-bar"
         ref={containerRef}
         role="dialog"
@@ -105,7 +105,7 @@ export function CommandBar({ locale, onClose, onCommand }: CommandBarProps): JSX
         >
           <input
             aria-label={translate(locale, "commandbar.label")}
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 dark:border-sonda-line dark:bg-sonda-bg dark:text-white"
             data-testid="command-bar-input"
             onChange={(event) => {
               setValue(event.target.value);
@@ -114,10 +114,10 @@ export function CommandBar({ locale, onClose, onCommand }: CommandBarProps): JSX
             value={value}
           />
         </form>
-        <ul className="mt-2 space-y-1 text-xs text-slate-500 dark:text-slate-400">
+        <ul className="mt-2 space-y-1 text-xs text-slate-500 dark:text-sonda-muted">
           <li>
             <button
-              className="rounded px-1 font-mono underline hover:text-cyan-700 dark:hover:text-cyan-300"
+              className="rounded px-1 font-mono underline hover:text-sonda-green-700 dark:hover:text-sonda-green-300"
               data-testid="command-bar-hint-radar"
               onClick={() => {
                 setValue("radar");
@@ -127,7 +127,7 @@ export function CommandBar({ locale, onClose, onCommand }: CommandBarProps): JSX
               radar
             </button>{" "}
             <button
-              className="rounded px-1 font-mono underline hover:text-cyan-700 dark:hover:text-cyan-300"
+              className="rounded px-1 font-mono underline hover:text-sonda-green-700 dark:hover:text-sonda-green-300"
               data-testid="command-bar-hint-table"
               onClick={() => {
                 setValue("table");

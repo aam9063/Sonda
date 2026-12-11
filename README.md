@@ -1,16 +1,109 @@
 # Sonda
 
-Sonda takes an engineer from an unfamiliar repository to a first safe change, and shows
-that work live on a visual radar where every claim carries its evidence and expires when
-the code changes.
+<p align="center">
+  <img src="docs/demo.gif" alt="Sonda: del repositorio desconocido al primer cambio seguro" width="840" />
+  <br>
+  <!-- GIF DE LA DEMO: sustituye docs/demo.gif por el gif de 90 segundos. -->
+</p>
 
-Status: **M6 in progress**. The scan engine, radar, missions, MCP server and landing report
-are built (M1 to M5); the bench and the demo are landing here.
+Sonda takes an engineer from an unfamiliar repository to a first safe change, and shows that
+journey live on a visual radar where every claim carries its evidence and expires when the code
+changes.
 
-## How to work here
+Local-first, deterministic, and honest: an LLM can explain and propose, but never confirms
+anything. Every `confirmed` claim is emitted by a deterministic rule or by a command that was
+actually run and recorded.
 
-`AGENTS.md` is the operating manual for agents. `BRIEF.md` is the product brief, the
-milestone order and the invariants. When they contradict each other, stop and ask.
+## What it does
+
+1. **Land** — `sonda scan` reads the repository with tree-sitter and builds a map of entry points,
+   persistence, and test locations, each claim tagged `confirmed`/`inferred` and anchored to
+   `file:lines` with a content hash.
+2. **Understand** — `sonda open` serves the radar: concentric rings (entry points, application,
+   domain, persistence), evidence panel, impact wave, and flight trace. Stale claims blink.
+3. **Protect** — a mission generates a characterisation test, runs it on the untouched code in an
+   isolated git worktree, and only then proposes a change. No green net, no proposal.
+4. **Change safely** — the behaviour diff shows, per test, what changed as asked, what stayed, and
+   what changed unasked, built from evidence produced outside the tested process.
+
+## Quick start
+
+```bash
+# install (Python 3.14 + uv)
+uv tool install sonda          # or: uvx sonda ...
+
+# scan a repository
+sonda scan ~/code/some-repo
+
+# open the radar
+sonda open ~/code/some-repo    # serves the UI at http://127.0.0.1:7777
+```
+
+More surfaces:
+
+```bash
+sonda impact <path>            # blast radius of a node
+sonda trace <route|command>    # entry point to persistence
+sonda report [--html]          # landing report (Markdown + self-contained HTML)
+sonda mission "<intent>"       # a safe change with human gates
+sonda verify --ci              # freshness gate for CI
+sonda mcp                      # MCP server over stdio (also available as `sonda-mcp`)
+```
+
+The MCP server exposes `sonda_scan`, `sonda_ask` (evidence, never prose), `sonda_impact`,
+`sonda_trace`, `sonda_verify`, `sonda_mission_start` and `sonda_mission_status` — and no approval
+tool, because mission gates are crossed only by a person.
+
+## The idea, in four promises
+
+- **Evidence that expires.** Every claim is anchored to files, lines, a content hash and a commit.
+  When the code changes, the claim goes `stale` and the radar makes it blink. Nobody silently
+  re-confirms anything.
+- **A model never confirms.** `confirmed` is emitted only by a deterministic rule or a recorded
+  command. The model explains and proposes; at most it produces `inferred`.
+- **A safety net before the change.** Before touching anything, Sonda writes a characterisation
+  test and demands it pass green on the untouched code.
+- **A visual behaviour diff.** After the proposal, the same inputs run before and after, and the
+  table shows green (unchanged), amber (changed as asked) and red (changed unasked).
+
+## Architecture
+
+```
+cli (Typer + Rich)   mcp (stdio)   api (FastAPI + SSE)
+        │                 │                │
+        └───────── services ───────────────┘
+   scan · history · graph · ledger · verify · impact · trace · llm
+        │
+   missions ── sandbox (git worktree + allowlist)
+```
+
+- **Python 3.14** engine, one package per responsibility (`src/sonda/<module>/`).
+- **SQLite** ledger (`<repo>/.sonda/ledger.sqlite3`) with the invariants I-1 to I-9 enforced by
+  tests.
+- **React 19 + TypeScript + Vite + Tailwind 4** UI, bundled inside the wheel.
+- **Missions run in a git worktree** on a `sonda/<slug>` branch, with an allowlist, timeouts, and
+  no push/merge — ever.
+
+The invariants are contract, not suggestion. Among them: a `confirmed` claim cannot have an `llm:`
+basis (I-1), a mission only writes inside its worktree (I-4), only allowlisted commands run (I-5),
+the net must be green before the proposal (I-6), and secrets are redacted before anything leaves to
+a model (I-7).
+
+## Bench
+
+`sonda bench --fetch` clones the pinned public repositories and measures entry-point precision and
+recall plus scan time, against the hand-written ground truth in `bench/<name>/truth.yaml`:
+
+| Repository | Precision | Recall | Scan time |
+|---|---|---|---|
+| full-stack-fastapi-template | 1.00 | 1.00 | 1.6s |
+| angular-realworld-example-app | 1.00 | 0.66 | 0.7s |
+
+The angular recall is honest: the scanner finds the components and services but not the 13 lazy
+`loadComponent`/`loadChildren` routes, which the truth lists so the number stays below 1.00. The
+stale-detection metric (mutate a file, exactly the anchored claims go stale) is asserted by
+`tests/verify` and `tests/invariants` I-3; the mission green-net rate is the M4 acceptance in
+`ui/e2e`.
 
 ## Development
 
@@ -19,7 +112,7 @@ Requirements: Python 3.14 with `uv`, Node 24 with `pnpm`, and `git`.
 ```bash
 uv sync                              # Python environment and dev tools
 pnpm -C ui install                   # UI dependencies
-scripts/check.sh                     # every static check, test suite included
+scripts/check.sh                     # every static check and test suite
 ```
 
 The fixture repository used by tests and demos is generated, never committed:
@@ -31,39 +124,19 @@ uv run python scripts/make_fixture.py --check    # regenerates twice and compare
 
 ### Distribution
 
-`uv build` produces a wheel with the compiled UI inside. The build hook in
-`hatch_build.py` runs `pnpm -C ui build` when `ui/dist` is missing or older
-than `ui/src`, then places `ui/dist` at `sonda/api/static/` inside the wheel,
-which is where the installed `sonda open` looks for it. Only building the UI
-needs Node 24 and pnpm: `uv sync` (editable install) never runs Node, and a
-machine without pnpm can still install and run Sonda when `ui/dist` already
-exists.
-
-## Bench
-
-`sonda bench --fetch` clones the pinned public repositories and measures the entry-point
-precision/recall and the scan time against the hand-written ground truth in `bench/<name>/truth.yaml`:
-
-| Repository | Precision | Recall | Scan time |
-|---|---|---|---|
-| full-stack-fastapi-template | 1.00 | 1.00 | 1.6s |
-| angular-realworld-example-app | 1.00 | 0.66 | 0.7s |
-
-The angular recall is honest: the scanner finds the components and services but not the 13 lazy
-`loadComponent`/`loadChildren` routes, which the truth lists so the number stays below 1.00.
-
-The other two metrics are asserted by the test suites rather than re-measured per run: stale
-detection (mutate a file, exactly the anchored claims go stale) is `tests/verify` and
-`tests/invariants` I-3; the mission green-net rate is the M4 acceptance in `ui/e2e`.
+`uv build` produces a wheel with the compiled UI inside. The build hook in `hatch_build.py` runs
+`pnpm -C ui build` when `ui/dist` is missing or older than `ui/src`, then places `ui/dist` at
+`sonda/api/static/` inside the wheel. Only building the UI needs Node and pnpm.
 
 ## Layout
 
 ```text
-src/sonda/          engine, one package per module (see AGENTS.md 5.1)
+src/sonda/          engine, one package per module
 tests/              mirrors src/; tests/invariants/ holds I-1 to I-9
 ui/                 React app, bundled into the wheel
 testdata/           fixture generator; repo/ is generated and ignored
 bench/              pinned public repos with their hand-written ground truth
+design/             design canvas artboards
 scripts/            check.sh, check_arch.py, check_text.py, make_fixture.py
 ```
 

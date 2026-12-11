@@ -68,7 +68,7 @@ function accessibleName(locale: Locale, node: RadarMapNode, stale: boolean): str
 
 function nodeClassName(highRisk: boolean): string {
   const base =
-    "cursor-pointer outline-none focus-visible:stroke-sonda-accent stroke-slate-700 dark:stroke-slate-200";
+    "cursor-pointer outline-none focus-visible:stroke-sonda-accent stroke-slate-700 dark:stroke-slate-100";
   return highRisk ? `${base} fill-sonda-warning` : `${base} fill-sonda-accent`;
 }
 
@@ -196,7 +196,7 @@ export function Radar({ locale, map, onSelect, staleNodeIds }: RadarProps): JSX.
         ))}
         {([1, 2, 3, 4] as const).map((ring) => (
           <text
-            className="pointer-events-none fill-slate-600 font-mono text-[12px] dark:fill-slate-400"
+            className="pointer-events-none fill-slate-600 font-mono text-[12px] dark:fill-sonda-muted"
             key={ring}
             textAnchor="middle"
             x={CENTER}
@@ -253,7 +253,7 @@ export function Radar({ locale, map, onSelect, staleNodeIds }: RadarProps): JSX.
             )}
       </svg>
       {resolvedMap !== null && resolvedMap.nodes.length === 0 ? (
-        <p className="text-sm text-slate-600 dark:text-slate-300" data-testid="radar-empty">
+        <p className="text-sm text-slate-600 dark:text-slate-100" data-testid="radar-empty">
           {translate(locale, "radar.empty")}
         </p>
       ) : null}
@@ -264,7 +264,7 @@ export function Radar({ locale, map, onSelect, staleNodeIds }: RadarProps): JSX.
       ) : null}
       <ul
         aria-label={translate(locale, "radar.title")}
-        className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs text-slate-700 dark:text-slate-300"
+        className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs text-slate-700 dark:text-slate-100"
         data-testid="radar-legend"
       >
         <li className="flex items-center gap-1.5">

@@ -1,0 +1,13 @@
+{
+  "arrangement": "free",
+  "positions": {
+    "01-light-dashboard.html": {
+      "x": 0,
+      "y": 46
+    },
+    "02-dark-dashboard.html": {
+      "x": 2080,
+      "y": 70
+    }
+  }
+}

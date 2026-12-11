@@ -51,19 +51,19 @@ export function ImpactPanel({ locale, target }: ImpactPanelProps): JSX.Element {
   return (
     <section
       aria-label={translate(locale, "impact.title")}
-      className="rounded-lg border border-slate-200 p-4 dark:border-slate-800"
+      className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-sonda-line dark:bg-sonda-surface"
       data-testid="impact-wave"
     >
-      <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-sonda-muted">
         {translate(locale, "impact.title")}
       </h2>
       {current.kind === "idle" && (
-        <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="impact-empty">
+        <p className="text-xs text-slate-500 dark:text-sonda-muted" data-testid="impact-empty">
           {translate(locale, "impact.empty")}
         </p>
       )}
       {current.kind === "loading" && (
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-slate-500 dark:text-sonda-muted">
           {translate(locale, "app.loading")}
         </p>
       )}
@@ -75,10 +75,10 @@ export function ImpactPanel({ locale, target }: ImpactPanelProps): JSX.Element {
       {current.kind === "ready" && (
         <div className="space-y-2">
           {current.report.reason !== "" ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">{current.report.reason}</p>
+            <p className="text-xs text-slate-500 dark:text-sonda-muted">{current.report.reason}</p>
           ) : (
             <>
-              <p className="text-xs text-slate-600 dark:text-slate-300" data-testid="impact-counts">
+              <p className="text-xs text-slate-600 dark:text-slate-100" data-testid="impact-counts">
                 {String(current.report.ringCounts["direct"] ?? 0)} {translate(locale, "impact.direct")}
                 {" · "}
                 {String(current.report.ringCounts["indirect"] ?? 0)}{" "}
@@ -87,13 +87,13 @@ export function ImpactPanel({ locale, target }: ImpactPanelProps): JSX.Element {
               <ul className="space-y-1">
                 {[...current.report.direct, ...current.report.indirect].map((node) => (
                   <li
-                    className="rounded border border-slate-200 px-2 py-1 font-mono text-xs dark:border-slate-800"
+                    className="rounded border border-slate-200 px-2 py-1 font-mono text-xs dark:border-sonda-line"
                     data-node-id={node.id}
                     data-testid="impact-row"
                     key={node.id}
                   >
-                    <span className="text-slate-700 dark:text-slate-200">{node.id}</span>
-                    <span className="ml-2 text-slate-500 dark:text-slate-400">
+                    <span className="text-slate-700 dark:text-white">{node.id}</span>
+                    <span className="ml-2 text-slate-500 dark:text-sonda-muted">
                       {node.coveringTests.length > 0
                         ? node.coveringTests.join(", ")
                         : translate(locale, "impact.uncovered")}

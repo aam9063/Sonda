@@ -75,9 +75,9 @@ const STEP_STATUS_ICONS: Record<MissionStepStatus, string> = {
 };
 
 const STEP_STATUS_CLASSES: Record<MissionStepStatus, string> = {
-  pending: "text-slate-500 dark:text-slate-400",
-  running: "text-cyan-700 dark:text-cyan-300",
-  passed: "text-cyan-700 dark:text-cyan-300",
+  pending: "text-slate-500 dark:text-sonda-muted",
+  running: "text-sonda-green-700 dark:text-sonda-green-300",
+  passed: "text-sonda-green-700 dark:text-sonda-green-300",
   failed: "text-rose-600 dark:text-rose-400",
   waiting_approval: "text-amber-600 dark:text-amber-400",
 };
@@ -229,21 +229,21 @@ export function MissionBoard({ locale, seed, renderDiff }: MissionBoardProps): J
   return (
     <section
       aria-label={translate(locale, "missions.title")}
-      className="rounded-lg border border-slate-200 p-4 dark:border-slate-800"
+      className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-sonda-line dark:bg-sonda-surface"
       data-testid="mission-board"
     >
-      <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-sonda-muted">
         {translate(locale, "missions.title")}
       </h2>
       {mission === null ? (
-        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400" data-testid="mission-empty">
+        <p className="mt-2 text-xs text-slate-500 dark:text-sonda-muted" data-testid="mission-empty">
           {translate(locale, "missions.empty")}
         </p>
       ) : null}
       <form className="mt-2 flex gap-2" onSubmit={handleSubmit}>
         <input
           aria-label={translate(locale, "missions.intent-label")}
-          className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 text-sm text-slate-700 dark:border-sonda-line dark:bg-sonda-surface dark:text-white"
           data-testid="mission-intent"
           onChange={(event) => {
             setIntent(event.target.value);
@@ -252,7 +252,7 @@ export function MissionBoard({ locale, seed, renderDiff }: MissionBoardProps): J
           value={intent}
         />
         <button
-          className="rounded-md border border-slate-300 px-3 py-1 text-sm text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-300"
+          className="rounded-md border border-slate-300 px-3 py-1 text-sm text-slate-700 transition-colors hover:border-sonda-green-400 hover:text-sonda-green-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-sonda-line dark:text-slate-100 dark:hover:text-sonda-green-300"
           data-testid="mission-start"
           disabled={intent.trim() === ""}
           type="submit"
@@ -267,14 +267,14 @@ export function MissionBoard({ locale, seed, renderDiff }: MissionBoardProps): J
               const status = steps[name];
               return (
                 <li
-                  className="flex items-center justify-between gap-2 rounded border border-slate-200 px-2 py-1 text-xs dark:border-slate-800"
+                  className="flex items-center justify-between gap-2 rounded border border-slate-200 px-2 py-1 text-xs dark:border-sonda-line"
                   data-state={status}
                   data-step-name={name}
                   data-testid="mission-step"
                   key={name}
                 >
                   <span
-                    className="font-mono text-slate-700 dark:text-slate-200"
+                    className="font-mono text-slate-700 dark:text-white"
                     data-testid="mission-step-name"
                   >
                     {translate(locale, STEP_NAME_KEYS[name])}
@@ -291,7 +291,7 @@ export function MissionBoard({ locale, seed, renderDiff }: MissionBoardProps): J
             })}
           </ol>
           {running ? (
-            <p className="mt-2 text-xs text-cyan-700 dark:text-cyan-300" data-testid="mission-state">
+            <p className="mt-2 text-xs text-sonda-green-700 dark:text-sonda-green-300" data-testid="mission-state">
               <span aria-hidden="true">◐</span> {translate(locale, "missions.running")}
             </p>
           ) : null}
@@ -311,7 +311,7 @@ export function MissionBoard({ locale, seed, renderDiff }: MissionBoardProps): J
           ) : null}
           {mission.receiptPath !== null ? (
             <p
-              className="mt-2 text-xs text-cyan-700 dark:text-cyan-300"
+              className="mt-2 text-xs text-sonda-green-700 dark:text-sonda-green-300"
               data-testid="mission-receipt"
             >
               <span aria-hidden="true">●</span> {translate(locale, "missions.receipt")}:{" "}
@@ -320,7 +320,7 @@ export function MissionBoard({ locale, seed, renderDiff }: MissionBoardProps): J
           ) : null}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <button
-              className="rounded-md border border-slate-300 px-3 py-1 text-xs text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-300"
+              className="rounded-md border border-slate-300 px-3 py-1 text-xs text-slate-700 transition-colors hover:border-sonda-green-400 hover:text-sonda-green-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-sonda-line dark:text-slate-100 dark:hover:text-sonda-green-300"
               data-testid="mission-approve"
               disabled={steps["proposal"] !== "waiting_approval"}
               onClick={handleApprove}
@@ -329,7 +329,7 @@ export function MissionBoard({ locale, seed, renderDiff }: MissionBoardProps): J
               {translate(locale, "missions.approve")}
             </button>
             <button
-              className="rounded-md border border-slate-300 px-3 py-1 text-xs text-slate-700 transition-colors hover:border-rose-400 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:text-rose-300"
+              className="rounded-md border border-slate-300 px-3 py-1 text-xs text-slate-700 transition-colors hover:border-rose-400 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-sonda-line dark:text-slate-100 dark:hover:text-rose-300"
               data-testid="mission-discard"
               disabled={terminal}
               onClick={handleDiscard}
@@ -339,7 +339,7 @@ export function MissionBoard({ locale, seed, renderDiff }: MissionBoardProps): J
             </button>
             {editor !== null ? (
               <a
-                className="text-xs text-cyan-700 underline dark:text-cyan-300"
+                className="text-xs text-sonda-green-700 underline dark:text-sonda-green-300"
                 data-testid="mission-open-editor"
                 href={editor}
               >

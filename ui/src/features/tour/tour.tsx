@@ -104,26 +104,26 @@ export function Tour({ locale, onClose }: TourProps): JSX.Element {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-sonda-bg/60 p-6"
       onClick={handleBackdropClick}
       onKeyDown={handleKeyDown}
     >
       <section
         aria-label={translate(locale, "tour.label")}
         aria-modal="true"
-        className="w-full max-w-xl rounded-lg border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+        className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-sonda-line dark:bg-sonda-surface"
         data-testid="tour"
         ref={containerRef}
         role="dialog"
       >
         <div className="flex items-center justify-between gap-4">
-          <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+          <h2 className="text-sm font-semibold text-slate-700 dark:text-white">
             {translate(locale, "tour.label")}
           </h2>
           {state.kind === "ready" ? (
             <p
               aria-label={translate(locale, "tour.progress")}
-              className="font-mono text-xs text-slate-500 dark:text-slate-400"
+              className="font-mono text-xs text-slate-500 dark:text-sonda-muted"
               data-testid="tour-progress"
             >
               {String(stopIndex + 1)} / {String(state.stops.length)}
@@ -131,7 +131,7 @@ export function Tour({ locale, onClose }: TourProps): JSX.Element {
           ) : null}
           <button
             aria-label={translate(locale, "tour.close")}
-            className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-300"
+            className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 transition-colors hover:border-sonda-green-400 hover:text-sonda-green-700 dark:border-sonda-line dark:text-slate-100 dark:hover:text-sonda-green-300"
             data-testid="tour-close"
             onClick={onClose}
             type="button"
@@ -140,7 +140,7 @@ export function Tour({ locale, onClose }: TourProps): JSX.Element {
           </button>
         </div>
         {state.kind === "loading" ? (
-          <p className="mt-4 text-sm text-slate-600 dark:text-slate-300" data-testid="tour-loading">
+          <p className="mt-4 text-sm text-slate-600 dark:text-slate-100" data-testid="tour-loading">
             {translate(locale, "tour.loading")}
           </p>
         ) : null}
@@ -154,20 +154,20 @@ export function Tour({ locale, onClose }: TourProps): JSX.Element {
             className="mt-4 flex flex-col gap-3"
             data-testid={`tour-stop-${stop.id}`}
           >
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="text-base font-semibold text-slate-900 dark:text-white">
               {stop.title}
             </h3>
-            <p className="text-sm text-slate-600 dark:text-slate-300">{stop.text}</p>
+            <p className="text-sm text-slate-600 dark:text-slate-100">{stop.text}</p>
             {stop.claims.length > 0 ? (
               <ul className="flex flex-col gap-2">
                 {stop.claims.map((claim) => (
                   <li
-                    className="rounded border border-slate-200 p-2 text-xs text-slate-700 dark:border-slate-800 dark:text-slate-300"
+                    className="rounded border border-slate-200 p-2 text-xs text-slate-700 dark:border-sonda-line dark:text-slate-100"
                     data-testid="tour-claim"
                     key={claim.id}
                   >
                     <p>{claim.statement}</p>
-                    <p className="mt-1 flex gap-2 font-mono text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 flex gap-2 font-mono text-slate-500 dark:text-sonda-muted">
                       <span data-testid="tour-claim-tag">
                         {translate(locale, `evidence.tag.${claim.tag}`)}
                       </span>
@@ -181,7 +181,7 @@ export function Tour({ locale, onClose }: TourProps): JSX.Element {
             ) : null}
             <div className="flex justify-between gap-3">
               <button
-                className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 transition-colors enabled:hover:border-cyan-400 enabled:hover:text-cyan-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:enabled:hover:text-cyan-300"
+                className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 transition-colors enabled:hover:border-sonda-green-400 enabled:hover:text-sonda-green-700 disabled:opacity-40 dark:border-sonda-line dark:text-slate-100 dark:enabled:hover:text-sonda-green-300"
                 data-testid="tour-prev"
                 disabled={stopIndex === 0}
                 onClick={() => {
@@ -192,7 +192,7 @@ export function Tour({ locale, onClose }: TourProps): JSX.Element {
                 {translate(locale, "tour.prev")}
               </button>
               <button
-                className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 transition-colors enabled:hover:border-cyan-400 enabled:hover:text-cyan-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:enabled:hover:text-cyan-300"
+                className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 transition-colors enabled:hover:border-sonda-green-400 enabled:hover:text-sonda-green-700 disabled:opacity-40 dark:border-sonda-line dark:text-slate-100 dark:enabled:hover:text-sonda-green-300"
                 data-testid="tour-next"
                 disabled={stopIndex >= state.stops.length - 1}
                 onClick={() => {
