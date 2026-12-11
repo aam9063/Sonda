@@ -54,7 +54,7 @@ de fuente; una fila sin `source` no es verdad, es una adivinanza.
 | T2 | S3 S4 | feat/m6-bench, inline | pending | done: truth.yaml for the two public repos (26 and 38 rows), every row with a source citation; the angular truth includes the 13 lazy routes the scanner misses |
 | T3 | S1 S3 | feat/m6-bench, inline | pending | pending: the stale-detection metric (mutate one file, assert exactly the anchored claims go stale) |
 | T4 | S1 S2 | feat/m6-bench, inline | pending | pending: README metrics table with real, reproducible numbers |
-| T5 | S1 S3 | feat/m6-bench, inline | pending | pending: CI action `sonda verify --ci` (dogfooding the freshness gate) |
+| T5 | S1 S3 | feat/m6-bench, inline | pending | done: dogfood job in `ci.yml` runs `sonda scan .` then `sonda verify --ci . --base-ref origin/dev` on its own repository |
 | T6 | S1 | feat/m6-bench, delegated writer | pending | pending: the 90 s demo GIF and video (visual, recorded from the running app) |
 
 ## Log
