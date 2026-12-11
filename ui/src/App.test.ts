@@ -179,7 +179,7 @@ describe("App theme", () => {
     renderApp();
 
     expect(document.documentElement.classList.contains("dark")).toBe(true);
-    expect(screen.getByTestId("theme-toggle").textContent).toContain("Oscuro");
+    expect(screen.getByTestId("theme-toggle").getAttribute("aria-pressed")).toBe("true");
     expect(localStorage.getItem("sonda-theme")).toBe("dark");
   });
 
@@ -190,7 +190,7 @@ describe("App theme", () => {
     fireEvent.click(screen.getByTestId("theme-toggle"));
 
     expect(document.documentElement.classList.contains("dark")).toBe(false);
-    expect(screen.getByTestId("theme-toggle").textContent).toContain("Claro");
+    expect(screen.getByTestId("theme-toggle").getAttribute("aria-pressed")).toBe("false");
     expect(localStorage.getItem("sonda-theme")).toBe("light");
 
     fireEvent.click(screen.getByTestId("theme-toggle"));

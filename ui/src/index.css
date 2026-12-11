@@ -5,6 +5,16 @@
    user choice, not only the OS preference. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+@layer base {
+  button,
+  [role="button"],
+  a,
+  select,
+  summary {
+    cursor: pointer;
+  }
+}
+
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --color-sonda-accent: #00a896;

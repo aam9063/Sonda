@@ -24,22 +24,27 @@ export interface TableViewNode {
 
 const RISK_HIGH_THRESHOLD = 0.7;
 
+/** The columns, in order, with the width percent that keeps the table inside its card. */
+const COLUMNS: readonly { key: TranslationKey; width: string }[] = [
+  { key: "table.column.path", width: "32%" },
+  { key: "table.column.ring", width: "8%" },
+  { key: "table.column.language", width: "11%" },
+  { key: "table.column.churn", width: "12%" },
+  { key: "table.column.owners", width: "14%" },
+  { key: "table.column.risk", width: "9%" },
+  { key: "table.column.stale", width: "14%" },
+];
+
+const CELL_CLASSES = "truncate whitespace-nowrap px-2 py-1.5 align-middle";
+const HEADER_CLASSES =
+  "truncate whitespace-nowrap border-b border-slate-300 px-2 py-1.5 text-left align-bottom font-mono text-xs font-normal text-slate-500 dark:border-sonda-line dark:text-sonda-muted";
+
 const RING_KEYS: Record<TableViewRing, TranslationKey> = {
   1: "radar.ring.1",
   2: "radar.ring.2",
   3: "radar.ring.3",
   4: "radar.ring.4",
 };
-
-const COLUMN_KEYS: TranslationKey[] = [
-  "table.column.path",
-  "table.column.ring",
-  "table.column.language",
-  "table.column.churn",
-  "table.column.owners",
-  "table.column.risk",
-  "table.column.stale",
-];
 
 /** Anything that can take keyboard focus, satisfied by table row elements. */
 interface Focusable {
@@ -130,22 +135,24 @@ export function TableView({
   }
 
   return (
-    <section
-      aria-label={translate(locale, "table.title")}
-      className="w-full overflow-x-auto"
-      data-testid="table-view"
-    >
-      <table className="w-full border-collapse text-sm">
+    <section aria-label={translate(locale, "table.title")} className="w-full" data-testid="table-view">
+      <table className="w-full table-fixed border-collapse text-sm">
         <caption className="sr-only">{translate(locale, "table.title")}</caption>
+        <colgroup>
+          {COLUMNS.map((column) => (
+            <col key={column.key} style={{ width: column.width }} />
+          ))}
+        </colgroup>
         <thead>
           <tr>
-            {COLUMN_KEYS.map((key) => (
+            {COLUMNS.map((column) => (
               <th
-                className="border-b border-slate-300 px-2 py-1 text-left font-mono text-xs text-slate-600 dark:border-sonda-line dark:text-sonda-muted"
-                key={key}
+                className={HEADER_CLASSES}
+                key={column.key}
                 scope="col"
+                title={translate(locale, column.key)}
               >
-                {translate(locale, key)}
+                {translate(locale, column.key)}
               </th>
             ))}
           </tr>
@@ -155,6 +162,7 @@ export function TableView({
             const stale = staleNodeIds?.has(node.id) ?? false;
             const highRisk = node.riskScore >= RISK_HIGH_THRESHOLD;
             const selected = selectedNodeId === node.id;
+            const ring = translate(locale, RING_KEYS[node.ring]);
             return (
               <tr
                 className={
@@ -178,26 +186,41 @@ export function TableView({
                 }}
                 tabIndex={0}
               >
-                <td className="px-2 py-1 font-mono">{node.path}</td>
-                <td className="px-2 py-1">{translate(locale, RING_KEYS[node.ring])}</td>
-                <td className="px-2 py-1 font-mono">{node.lang}</td>
-                <td className="px-2 py-1 text-right font-mono">{String(node.churn90d)}</td>
-                <td className="px-2 py-1">{node.owners.join(", ")}</td>
-                <td className="px-2 py-1 font-mono">
+                <td className={`${CELL_CLASSES} font-mono`} title={node.path}>
+                  {node.path}
+                </td>
+                <td className={CELL_CLASSES} title={ring}>
+                  <span className="sr-only">{ring}</span>
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-5 w-5 items-center justify-center rounded-md border border-slate-200 font-mono text-xs text-slate-600 dark:border-sonda-line dark:text-slate-100"
+                  >
+                    {node.ring}
+                  </span>
+                </td>
+                <td className={`${CELL_CLASSES} font-mono`} title={node.lang}>
+                  {node.lang}
+                </td>
+                <td className={`${CELL_CLASSES} text-right font-mono`}>{String(node.churn90d)}</td>
+                <td className={CELL_CLASSES} title={node.owners.join(", ")}>
+                  {node.owners.join(", ")}
+                </td>
+                <td className={`${CELL_CLASSES} text-right font-mono`}>
                   {node.riskScore.toFixed(2)}
                   {highRisk ? (
-                    <span className="ml-2 text-amber-700 dark:text-amber-300">
-                      <span aria-hidden="true">△</span> {translate(locale, "radar.node.risk-high")}
+                    <span className="ml-1 text-amber-700 dark:text-amber-300">
+                      <span aria-hidden="true">△</span>
+                      <span className="sr-only">{translate(locale, "radar.node.risk-high")}</span>
                     </span>
                   ) : null}
                 </td>
-                <td className="px-2 py-1 font-mono text-xs">
+                <td className={CELL_CLASSES}>
                   {stale ? (
                     <span className="text-amber-700 dark:text-amber-300">
                       <span aria-hidden="true">△</span> {translate(locale, "table.stale.yes")}
                     </span>
                   ) : (
-                    <span className="text-slate-600 dark:text-slate-100">
+                    <span className="text-slate-500 dark:text-slate-100">
                       <span aria-hidden="true">●</span> {translate(locale, "table.stale.no")}
                     </span>
                   )}
