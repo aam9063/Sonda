@@ -50,7 +50,7 @@ _FRESHNESS_ORDER: tuple[Freshness, ...] = ("fresh", "stale", "missing")
 
 def _version(value: bool) -> None:
     if value:
-        Console().print(f"sonda {importlib.metadata.version('sonda')}")
+        Console().print(f"sonda {importlib.metadata.version('sonda-cli')}")
         raise typer.Exit
 
 

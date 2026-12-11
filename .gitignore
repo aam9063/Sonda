@@ -40,3 +40,7 @@ Thumbs.db
 
 # Albert private notes (not for git)
 NOTAS-ALBERT.md
+
+# HyperFrames working files for the demo video
+.hyperframes/
+.thumbnails/

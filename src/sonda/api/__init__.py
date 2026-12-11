@@ -490,7 +490,7 @@ def _static_index() -> Path:
 
 def _version() -> str:
     try:
-        return version("sonda")
+        return version("sonda-cli")
     except PackageNotFoundError:
         return "0.0.0"
 
