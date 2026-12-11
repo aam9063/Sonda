@@ -1,0 +1,134 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #0a0908;
+      font-family: Inter, sans-serif;
+      overflow: hidden;
+    }
+    #ec-pre {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 470px;
+      text-align: center;
+      font-size: 64px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+    #ec-pre span {
+      display: inline-block;
+      margin: 0 14px;
+    }
+    #ec-pre .acc {
+      color: #16d2bd;
+    }
+    #ec-lock {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 330px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 34px;
+    }
+    #ec-dot {
+      position: relative;
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      border: 5px solid #00a896;
+    }
+    #ec-fill {
+      position: absolute;
+      inset: 12px;
+      border-radius: 50%;
+      background: #00a896;
+    }
+    #ec-word {
+      font-size: 150px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+      line-height: 1;
+    }
+    #ec-tag {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 540px;
+      text-align: center;
+      font-size: 42px;
+      color: #c9eee6;
+    }
+    #ec-cta {
+      position: absolute;
+      left: 610px;
+      top: 660px;
+      width: 700px;
+      height: 96px;
+      border: 2px solid #00a896;
+      border-radius: 16px;
+      text-align: center;
+      line-height: 92px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 38px;
+      color: #ffffff;
+    }
+    #ec-cta b {
+      color: #16d2bd;
+      font-weight: 400;
+    }
+    #ec-foot {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 810px;
+      text-align: center;
+      font-size: 30px;
+      color: #92a8a3;
+    }
+  </style>
+  <div id="root" data-composition-id="endcard" data-width="1920" data-height="1080">
+    <h1 id="ec-pre" class="clip" data-start="0" data-duration="1.8">
+      <span>Evidence</span><span>you</span><span>can</span><span class="acc">run.</span>
+    </h1>
+    <div id="ec-lock" class="clip" data-start="1.6" data-duration="4.4">
+      <div id="ec-dot"><div id="ec-fill"></div></div>
+      <div id="ec-word">Sonda</div>
+    </div>
+    <div id="ec-tag" class="clip" data-start="2.4" data-duration="3.6">From an unfamiliar repository to a first safe change.</div>
+    <div id="ec-cta" class="clip" data-start="2.9" data-duration="3.1"><b>$</b> <span data-var-text="cta">uv tool install sonda-cli</span></div>
+    <div id="ec-foot" class="clip" data-start="3.3" data-duration="2.7">Local-first</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(
+      "#ec-pre span",
+      { opacity: 0, filter: "blur(6px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.14, stagger: 0.08, ease: "power4.out" },
+      0.15,
+    );
+    tl.to("#ec-pre span", { opacity: 0, filter: "blur(8px)", duration: 0.15, stagger: 0.03, ease: "power3.in" }, 1.5);
+    tl.fromTo("#ec-dot", { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: "expo.out" }, 1.65);
+    tl.fromTo(
+      "#ec-fill",
+      { clipPath: "inset(100% 0% 0% 0%)" },
+      { clipPath: "inset(0% 0% 0% 0%)", duration: 0.5, ease: "power2.inOut" },
+      1.9,
+    );
+    tl.fromTo(
+      "#ec-word",
+      { clipPath: "inset(0% 100% 0% 0%)" },
+      { clipPath: "inset(0% 0% 0% 0%)", duration: 0.5, ease: "power3.out" },
+      2.1,
+    );
+    tl.fromTo("#ec-tag", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 2.45);
+    tl.fromTo("#ec-cta", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: "expo.out" }, 2.95);
+    tl.fromTo("#ec-foot", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 3.35);
+    window.__timelines["endcard"] = tl;
+  </script>
+</template>

@@ -1,0 +1,132 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f4f7f6;
+      font-family: Inter, sans-serif;
+      overflow: hidden;
+    }
+    #hk-title {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 120px;
+      text-align: center;
+      font-size: 64px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #0a0908;
+    }
+    #hk-title span {
+      display: inline-block;
+      margin: 0 9px;
+    }
+    #hk-title .acc {
+      color: #00786b;
+    }
+    #hk-term {
+      position: absolute;
+      left: 360px;
+      top: 250px;
+      width: 1200px;
+      height: 700px;
+      background: #0a0908;
+      border-radius: 20px;
+      padding: 34px 48px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 32px;
+      line-height: 1.36;
+      color: #e6f7f4;
+      box-shadow: 0 30px 80px rgba(10, 9, 8, 0.25);
+    }
+    #hk-dots {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+    #hk-dots i {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #3b4d57;
+    }
+    #hk-prompt {
+      white-space: pre;
+      color: #ffffff;
+    }
+    #hk-prompt b {
+      color: #16d2bd;
+      font-weight: 400;
+    }
+    .hk-line {
+      white-space: pre;
+      color: #c9eee6;
+    }
+    .hk-dim {
+      color: #92a8a3;
+    }
+    #hk-hl {
+      position: absolute;
+      left: 36px;
+      width: 1128px;
+      height: 44px;
+      top: 0;
+      background: rgba(0, 168, 150, 0.28);
+      border-radius: 6px;
+    }
+  </style>
+  <div id="root" data-composition-id="hook" data-width="1920" data-height="1080">
+    <h1 id="hk-title" class="clip" data-start="0" data-duration="6">
+      <span>A</span><span>repository</span><span>you</span><span>have</span><span>never</span><span class="acc">seen.</span>
+    </h1>
+    <div id="hk-term" class="clip" data-start="0" data-duration="6">
+      <div id="hk-dots"><i></i><i></i><i></i></div>
+      <div id="hk-hl"></div>
+      <div id="hk-prompt"><b>$</b> sonda scan testdata/fixture-shop/repo</div>
+      <div class="hk-line">+-----------------------------+</div>
+      <div class="hk-line">| Metric              | Count |</div>
+      <div class="hk-line">|---------------------+-------|</div>
+      <div class="hk-line">| Files               |    24 |</div>
+      <div class="hk-line" id="hk-conf">| Claims (confirmed)  |     8 |</div>
+      <div class="hk-line">| Claims (inferred)   |     0 |</div>
+      <div class="hk-line">| Claims (unverified) |     0 |</div>
+      <div class="hk-line">| Nodes               |    24 |</div>
+      <div class="hk-line">| Edges               |    19 |</div>
+      <div class="hk-line">| Parse failures      |     0 |</div>
+      <div class="hk-line">+-----------------------------+</div>
+      <div class="hk-line hk-dim">Artifacts: .sonda/ledger.sqlite3 and .sonda/map.json</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(
+      "#hk-term",
+      { opacity: 1, y: 40 },
+      { opacity: 1, y: 0, duration: 0.7, ease: "expo.out" },
+      0.25,
+    );
+    tl.fromTo(
+      "#hk-prompt",
+      { clipPath: "inset(0 100% 0 0)" },
+      { clipPath: "inset(0 0% 0 0)", duration: 1.1, ease: "steps(39)" },
+      0.9,
+    );
+    tl.fromTo(
+      ".hk-line",
+      { opacity: 0 },
+      { opacity: 1, duration: 0.05, stagger: 0.07, ease: "none" },
+      2.25,
+    );
+    tl.fromTo(
+      "#hk-hl",
+      { opacity: 0, y: 288, scaleX: 0, transformOrigin: "left center" },
+      { opacity: 1, scaleX: 1, duration: 0.45, ease: "expo.out" },
+      3.45,
+    );
+    tl.to("#hk-conf", { color: "#ffffff", duration: 0.2 }, 3.5);
+    tl.to("#hk-title span", { opacity: 0, filter: "blur(8px)", duration: 0.2, stagger: 0.03, ease: "power3.in" }, 5.3);
+    tl.to("#hk-term", { x: -700, opacity: 0, filter: "blur(18px)", duration: 0.45, ease: "power3.in" }, 5.4);
+    window.__timelines["hook"] = tl;
+  </script>
+</template>

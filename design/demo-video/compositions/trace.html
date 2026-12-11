@@ -1,0 +1,175 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f4f7f6;
+      font-family: Inter, sans-serif;
+      overflow: hidden;
+    }
+    .tr-title {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 110px;
+      text-align: center;
+      font-size: 62px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #0a0908;
+    }
+    .tr-title span {
+      display: inline-block;
+      margin: 0 9px;
+    }
+    .tr-title .acc {
+      color: #00786b;
+    }
+    .tr-title .amb {
+      color: #b45309;
+    }
+    #tr-panel {
+      position: absolute;
+      left: 360px;
+      top: 270px;
+      width: 1200px;
+      background: #ffffff;
+      border: 1px solid #dfe5e3;
+      border-radius: 24px;
+      padding: 40px 50px 44px;
+      box-shadow: 0 24px 60px rgba(10, 9, 8, 0.08);
+    }
+    #tr-panel h3 {
+      font-size: 28px;
+      letter-spacing: 0.08em;
+      color: #3b4d57;
+      font-weight: 700;
+      margin-bottom: 30px;
+    }
+    .tr-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 26px;
+      height: 84px;
+      border: 2px solid #dfe5e3;
+      border-radius: 12px;
+      padding: 0 30px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 32px;
+      color: #0a0908;
+      margin-bottom: 34px;
+    }
+    .tr-row small {
+      font-size: 28px;
+      color: #3b4d57;
+    }
+    #tr-row2 {
+      border: 2.5px dashed #f59e0b;
+      background: #fffbeb;
+    }
+    #tr-row2 small {
+      color: #b45309;
+    }
+    .tr-link {
+      position: absolute;
+      left: 80px;
+      width: 3px;
+      height: 34px;
+      background: #00a896;
+    }
+    #tr-link2 {
+      background: repeating-linear-gradient(#f59e0b 0 6px, transparent 6px 11px);
+    }
+    #tr-reach {
+      font-size: 32px;
+      color: #00786b;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+    #tr-foot {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 900px;
+      text-align: center;
+      font-size: 38px;
+      color: #22333b;
+    }
+    #tr-foot b {
+      color: #00786b;
+    }
+  </style>
+  <div id="root" data-composition-id="trace" data-width="1920" data-height="1080">
+    <h1 id="tr-t1" class="tr-title clip" data-start="0" data-duration="4.4">
+      <span>Follow</span><span>a</span><span>route</span><span>down</span><span>to</span><span class="acc">persistence.</span>
+    </h1>
+    <h1 id="tr-t2" class="tr-title clip" data-start="4.1" data-duration="4.9">
+      <span>Not</span><span>sure?</span><span>It</span><span>says</span><span class="amb">inferred.</span>
+    </h1>
+    <div id="tr-panel" class="clip" data-start="0" data-duration="9" data-layout-allow-overflow>
+      <h3>FLIGHT TRACE</h3>
+      <div class="tr-row" id="tr-row1">app/api/users.py <small>start</small></div>
+      <div class="tr-row" id="tr-row2">app/services/user_service.py <small>inferred hop</small></div>
+      <div class="tr-row" id="tr-row3">app/repositories/user_repository.py <small>import</small></div>
+      <div id="tr-reach">reaches persistence</div>
+      <div class="tr-link" id="tr-link1" style="top: 188px"></div>
+      <div class="tr-link" id="tr-link2" style="top: 306px"></div>
+    </div>
+    <div id="tr-foot" class="clip" data-start="5.1" data-duration="3.9">
+      Only rules and recorded runs say <b>confirmed</b>.
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(
+      "#tr-t1 span",
+      { opacity: 0, filter: "blur(6px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.14, stagger: 0.07, ease: "power4.out" },
+      0.25,
+    );
+    tl.fromTo(
+      "#tr-panel",
+      { opacity: 0, x: 500, filter: "blur(14px)" },
+      { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.55, ease: "expo.out" },
+      0.0,
+    );
+    [1, 2, 3].forEach((i) => {
+      tl.fromTo(
+        `#tr-row${i}`,
+        { opacity: 0, y: -24 },
+        { opacity: 1, y: 0, duration: 0.5, ease: "expo.out" },
+        0.7 + (i - 1) * 0.8,
+      );
+    });
+    tl.fromTo(
+      ["#tr-link1", "#tr-link2"],
+      { scaleY: 0, transformOrigin: "50% 0%" },
+      { scaleY: 1, duration: 0.35, stagger: 0.8, ease: "power2.out" },
+      1.15,
+    );
+    tl.fromTo(
+      "#tr-reach",
+      { opacity: 0, filter: "blur(6px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
+      3.1,
+    );
+    tl.to("#tr-t1 span", { opacity: 0, filter: "blur(8px)", duration: 0.18, stagger: 0.03, ease: "power3.in" }, 4.0);
+    tl.fromTo(
+      "#tr-t2 span",
+      { opacity: 0, filter: "blur(6px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.14, stagger: 0.07, ease: "power4.out" },
+      4.25,
+    );
+    tl.fromTo("#tr-row2", { scale: 1 }, { scale: 1.04, duration: 0.5, ease: "expo.out" }, 4.4);
+    tl.fromTo(
+      "#tr-foot",
+      { opacity: 0, filter: "blur(6px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
+      5.15,
+    );
+    tl.to(["#tr-t2", "#tr-foot"], { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: "power3.in" }, 8.4);
+    tl.to("#tr-panel", { scale: 0.2, opacity: 0, filter: "blur(10px)", duration: 0.45, ease: "power3.in" }, 8.4);
+    window.__timelines["trace"] = tl;
+  </script>
+</template>

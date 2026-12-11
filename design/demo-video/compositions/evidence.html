@@ -1,0 +1,366 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f4f7f6;
+      font-family: Inter, sans-serif;
+      overflow: hidden;
+      font-variant-ligatures: none;
+    }
+    .ev-title {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 96px;
+      text-align: center;
+      font-size: 62px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #0a0908;
+    }
+    .ev-title span {
+      display: inline-block;
+      margin: 0 9px;
+    }
+    .ev-title .acc {
+      color: #00786b;
+    }
+    .ev-title .amb {
+      color: #b45309;
+    }
+    #ev-sub {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 186px;
+      text-align: center;
+      font-size: 34px;
+      color: #3b4d57;
+    }
+    #ev-code {
+      position: absolute;
+      left: 100px;
+      top: 270px;
+      width: 1000px;
+      background: #ffffff;
+      border: 1px solid #dfe5e3;
+      border-radius: 18px;
+      padding: 22px 0 26px;
+      overflow: hidden;
+    }
+    #ev-code-h {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      color: #3b4d57;
+      padding: 0 30px 16px;
+      border-bottom: 1px solid #e6ebe9;
+      margin-bottom: 14px;
+    }
+    .ev-ln {
+      position: relative;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      line-height: 50px;
+      white-space: pre;
+      color: #22333b;
+      padding-left: 110px;
+      -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 150px), transparent);
+      mask-image: linear-gradient(90deg, #000 calc(100% - 150px), transparent);
+    }
+    .ev-ln i {
+      position: absolute;
+      left: 30px;
+      font-style: normal;
+      color: #6b7f7a;
+    }
+    .ev-ln .s {
+      color: #00786b;
+    }
+    .ev-ln .k {
+      color: #7c3aed;
+    }
+    #ev-fade {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 140px;
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0), #ffffff 80%);
+    }
+    #ev-bracket {
+      position: absolute;
+      left: 92px;
+      top: 92px;
+      width: 6px;
+      height: 300px;
+      border-radius: 3px;
+      background: #00a896;
+    }
+    #ev-edit {
+      opacity: 0;
+      color: #b45309;
+    }
+    #ev-mark {
+      opacity: 0;
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 50px;
+      background: rgba(245, 158, 11, 0.14);
+    }
+    #ev-anchor {
+      position: absolute;
+      left: 100px;
+      top: 725px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      color: #00786b;
+    }
+    #ev-term {
+      position: absolute;
+      left: 100px;
+      top: 800px;
+      width: 1000px;
+      background: #0a0908;
+      border-radius: 18px;
+      padding: 22px 30px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      line-height: 44px;
+      color: #e6f7f4;
+    }
+    #ev-term b {
+      color: #16d2bd;
+      font-weight: 400;
+    }
+    #ev-cmd {
+      white-space: pre;
+    }
+    #ev-out .st {
+      color: #f59e0b;
+    }
+    #ev-panel {
+      position: absolute;
+      left: 1170px;
+      top: 270px;
+      width: 650px;
+      background: #ffffff;
+      border: 1px solid #dfe5e3;
+      border-radius: 22px;
+      padding: 34px 36px 40px;
+      box-shadow: 0 24px 60px rgba(10, 9, 8, 0.08);
+    }
+    #ev-panel h3 {
+      font-size: 28px;
+      letter-spacing: 0.08em;
+      color: #3b4d57;
+      font-weight: 700;
+      margin-bottom: 28px;
+    }
+    #ev-btn {
+      display: inline-block;
+      border: 1.5px solid #cfd8d5;
+      border-radius: 10px;
+      padding: 10px 22px;
+      font-size: 30px;
+      color: #0a0908;
+      margin-bottom: 34px;
+    }
+    #ev-claim {
+      font-size: 32px;
+      color: #0a0908;
+      margin-bottom: 14px;
+    }
+    #ev-tags {
+      position: relative;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      height: 44px;
+      margin-bottom: 10px;
+    }
+    #ev-conf {
+      color: #00786b;
+    }
+    .ev-fr {
+      position: absolute;
+      left: 270px;
+      top: 0;
+      color: #22333b;
+    }
+    #ev-stale {
+      opacity: 0;
+      color: #b45309;
+    }
+    #ev-path {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      color: #3b4d57;
+    }
+    #ev-node {
+      opacity: 0;
+      position: absolute;
+      right: 40px;
+      top: 26px;
+      width: 76px;
+      height: 76px;
+    }
+    #ev-legend {
+      position: absolute;
+      left: 1170px;
+      top: 700px;
+      width: 650px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 30px;
+      color: #22333b;
+    }
+    #ev-legend svg {
+      flex: none;
+    }
+  </style>
+  <div id="root" data-composition-id="evidence" data-width="1920" data-height="1080">
+    <h1 id="ev-t1" class="ev-title clip" data-start="0" data-duration="4.3">
+      <span>Every</span><span>claim</span><span>carries</span><span>its</span><span class="acc">evidence.</span>
+    </h1>
+    <h1 id="ev-t2" class="ev-title clip" data-start="4" data-duration="9">
+      <span>When</span><span>the</span><span>code</span><span>changes,</span><span>it</span><span class="amb">expires.</span>
+    </h1>
+    <div id="ev-sub" class="clip" data-start="9" data-duration="4">Nobody re-confirms it in silence.</div>
+
+    <div id="ev-code" class="clip" data-start="0" data-duration="13" data-layout-allow-overflow>
+      <div id="ev-code-h">tests/test_users.py</div>
+      <div class="ev-ln"><i>12</i><span class="k">def</span> test_create_user_normalizes_email(tmp_path: objec</div>
+      <div class="ev-ln"><i>13</i>    user = _service(tmp_path).create(email=<span class="s">"  Ada@Exa</span></div>
+      <div class="ev-ln"><i>14</i> </div>
+      <div class="ev-ln"><i>15</i>    <span class="k">assert</span> user.email == <span class="s">"ada@example.com"</span></div>
+      <div class="ev-ln" id="ev-l16"><div id="ev-mark"></div><i>16</i>    <span class="k">assert</span> user.name == <span class="s">"Ada<span id="ev-edit"> Lovelace</span>"</span></div>
+      <div class="ev-ln"><i>17</i>    <span class="k">assert</span> user.id == 1</div>
+      <div id="ev-bracket"></div>
+    </div>
+    <div id="ev-anchor" class="clip" data-start="0" data-duration="13">anchor: file · lines 12-17 · content hash · commit</div>
+
+    <div id="ev-term" class="clip" data-start="0" data-duration="13">
+      <div id="ev-cmd"><b>$</b> sonda verify</div>
+      <div id="ev-out">Freshness: fresh: 7, <span class="st">stale: 1</span>, missing: 0</div>
+    </div>
+
+    <div id="ev-panel" class="clip" data-start="0" data-duration="13">
+      <h3>EVIDENCE</h3>
+      <svg id="ev-node" viewBox="-38 -38 76 76">
+        <circle id="ev-halo" r="32" fill="none" stroke="#f59e0b" stroke-width="3" stroke-dasharray="7 6" />
+        <circle r="18" fill="rgba(0,168,150,0.45)" stroke="rgba(0,150,134,0.75)" />
+      </svg>
+      <div id="ev-btn">Re-verify</div>
+      <div id="ev-claim">pytest test file tests/test_users.py</div>
+      <div id="ev-tags">
+        <span id="ev-conf">✓ Confirmed</span>
+        <span class="ev-fr" id="ev-fresh">• Fresh</span>
+        <span class="ev-fr" id="ev-stale">• Stale</span>
+      </div>
+      <div id="ev-path">tests/test_users.py:12-17</div>
+    </div>
+    <div id="ev-legend" class="clip" data-start="0" data-duration="13">
+      <svg width="40" height="40" viewBox="-20 -20 40 40"><circle r="15" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="5 4" /></svg>
+      Dashed halo indicates stale claims
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo(
+      "#ev-panel",
+      { opacity: 0, scale: 0.94, filter: "blur(8px)" },
+      { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.5, ease: "expo.out" },
+      0.1,
+    );
+    tl.fromTo(
+      "#ev-t1 span",
+      { opacity: 0, filter: "blur(6px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.14, stagger: 0.07, ease: "power4.out" },
+      0.3,
+    );
+    tl.fromTo(
+      "#ev-code",
+      { opacity: 0, x: -60 },
+      { opacity: 1, x: 0, duration: 0.6, ease: "expo.out" },
+      0.6,
+    );
+    tl.fromTo(
+      "#ev-bracket",
+      { scaleY: 0, transformOrigin: "50% 0%" },
+      { scaleY: 1, duration: 0.6, ease: "power2.inOut" },
+      1.5,
+    );
+    tl.fromTo(
+      "#ev-anchor",
+      { opacity: 0, filter: "blur(6px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
+      1.9,
+    );
+
+    tl.to("#ev-t1 span", { opacity: 0, filter: "blur(8px)", duration: 0.18, stagger: 0.03, ease: "power3.in" }, 3.9);
+    tl.fromTo(
+      "#ev-t2 span",
+      { opacity: 0, filter: "blur(6px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.14, stagger: 0.07, ease: "power4.out" },
+      4.15,
+    );
+
+    tl.to("#ev-mark", { opacity: 1, duration: 0.2 }, 4.7);
+    tl.fromTo(
+      "#ev-edit",
+      { opacity: 1, clipPath: "inset(0 100% 0 0)" },
+      { opacity: 1, clipPath: "inset(0 0% 0 0)", duration: 0.7, ease: "steps(9)" },
+      4.9,
+    );
+
+    tl.fromTo(
+      "#ev-term",
+      { opacity: 0, y: 40 },
+      { opacity: 1, y: 0, duration: 0.5, ease: "expo.out" },
+      5.9,
+    );
+    tl.fromTo(
+      "#ev-cmd",
+      { clipPath: "inset(0 100% 0 0)" },
+      { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "steps(14)" },
+      6.1,
+    );
+    tl.fromTo("#ev-out", { opacity: 0 }, { opacity: 1, duration: 0.05 }, 6.85);
+
+    tl.to("#ev-fresh", { opacity: 0, filter: "blur(6px)", duration: 0.15, ease: "power3.in" }, 7.3);
+    tl.fromTo(
+      "#ev-stale",
+      { opacity: 0, filter: "blur(6px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.15, ease: "power4.out" },
+      7.42,
+    );
+    tl.to("#ev-bracket", { backgroundColor: "#f59e0b", duration: 0.3 }, 7.3);
+    tl.to("#ev-anchor", { color: "#b45309", duration: 0.3 }, 7.3);
+    tl.fromTo("#ev-node", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.4, ease: "expo.out" }, 7.6);
+    tl.fromTo("#ev-halo", { rotation: 0, transformOrigin: "50% 50%" }, { rotation: 120, duration: 5.4, ease: "none" }, 7.6);
+    tl.to("#ev-halo", { opacity: 0.15, duration: 0.35, yoyo: true, repeat: 5, ease: "sine.inOut" }, 8.0);
+    tl.fromTo(
+      "#ev-legend",
+      { opacity: 0, filter: "blur(6px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
+      8.4,
+    );
+    tl.fromTo(
+      "#ev-sub",
+      { opacity: 0, filter: "blur(6px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
+      9.2,
+    );
+
+    tl.to(
+      ["#ev-t2", "#ev-sub", "#ev-code", "#ev-anchor", "#ev-term", "#ev-panel", "#ev-legend"],
+      { x: -800, opacity: 0, filter: "blur(18px)", duration: 0.45, stagger: 0.02, ease: "power3.in" },
+      12.3,
+    );
+    window.__timelines["evidence"] = tl;
+  </script>
+</template>

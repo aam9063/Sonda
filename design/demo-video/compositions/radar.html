@@ -1,0 +1,259 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f4f7f6;
+      font-family: Inter, sans-serif;
+      overflow: hidden;
+    }
+    #rd-shot {
+      opacity: 0;
+      position: absolute;
+      left: 0;
+      top: 83px;
+      width: 1920px;
+      height: 914px;
+    }
+    #rd-shot img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #rd-wrap {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 660px;
+      height: 660px;
+    }
+    #rd-wrap svg {
+      width: 660px;
+      height: 660px;
+      overflow: visible;
+    }
+    .rd-ring {
+      fill: none;
+      stroke: #c3cad6;
+      stroke-width: 1.2;
+    }
+    .rd-lbl {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12px;
+      fill: #334155;
+      text-anchor: middle;
+    }
+    .rd-edge {
+      stroke: #b8c0cf;
+      stroke-width: 1.3;
+      fill: none;
+    }
+    .rd-node {
+      fill: rgba(0, 168, 150, 0.45);
+      stroke: rgba(0, 150, 134, 0.75);
+      stroke-width: 1;
+    }
+    #rd-side {
+      position: absolute;
+      left: 1230px;
+      top: 300px;
+      width: 600px;
+    }
+    #rd-head {
+      font-size: 60px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      color: #0a0908;
+      margin-bottom: 44px;
+    }
+    #rd-head em {
+      font-style: normal;
+      color: #00786b;
+    }
+    .rd-row {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 32px;
+      color: #22333b;
+      margin-bottom: 20px;
+    }
+    .rd-row b {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 2px solid #00a896;
+      color: #00786b;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 400;
+    }
+    #rd-sel {
+      opacity: 0;
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 4px solid #00a896;
+    }
+    #rd-cursor {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 56px;
+      height: 64px;
+    }
+    #rd-iris {
+      position: absolute;
+      inset: 0;
+      background: #f4f7f6;
+    }
+  </style>
+  <div id="root" data-composition-id="radar" data-width="1920" data-height="1080">
+    <div id="rd-shot" class="clip" data-start="0" data-duration="9">
+      <img src="assets/radar.png" alt="Sonda radar" />
+    </div>
+    <div id="rd-wrap" class="clip" data-start="0" data-duration="9" data-layout-allow-overflow>
+      <svg viewBox="-330 -330 660 660">
+        <g id="rd-rings">
+          <circle class="rd-ring" id="rd-r1" r="84" />
+          <circle class="rd-ring" id="rd-r2" r="158" />
+          <circle class="rd-ring" id="rd-r3" r="231" />
+          <circle class="rd-ring" id="rd-r4" r="305" />
+        </g>
+        <text data-layout-ignore class="rd-lbl" id="rd-l1" x="0" y="-90">Gates</text>
+        <text data-layout-ignore class="rd-lbl" id="rd-l2" x="0" y="-164">Application</text>
+        <text data-layout-ignore class="rd-lbl" id="rd-l3" x="0" y="-237">Domain</text>
+        <text data-layout-ignore class="rd-lbl" id="rd-l4" x="0" y="-311">Persistence and externals</text>
+        <g id="rd-edges">
+          <line class="rd-edge" x1="0" y1="-82" x2="73" y2="44" />
+          <line class="rd-edge" x1="-79" y1="-134" x2="0" y2="-229" />
+          <line class="rd-edge" x1="-79" y1="-134" x2="73" y2="44" />
+          <line class="rd-edge" x1="-79" y1="-134" x2="78" y2="138" />
+          <line class="rd-edge" x1="-79" y1="-134" x2="0" y2="233" />
+          <line class="rd-edge" x1="73" y1="44" x2="78" y2="138" />
+          <line class="rd-edge" x1="0" y1="-229" x2="0" y2="233" />
+          <line class="rd-edge" x1="0" y1="-82" x2="-73" y2="-40" />
+          <line class="rd-edge" x1="0" y1="-82" x2="73" y2="-40" />
+          <line class="rd-edge" x1="-73" y1="44" x2="0" y2="86" />
+          <line class="rd-edge" x1="0" y1="86" x2="73" y2="44" />
+        </g>
+        <g id="rd-n1">
+          <circle class="rd-node" cx="0" cy="-82" r="9" />
+          <circle class="rd-node" cx="-73" cy="-40" r="8" />
+          <circle class="rd-node" cx="73" cy="-40" r="7" />
+          <circle class="rd-node" cx="-73" cy="44" r="8" />
+          <circle class="rd-node" cx="0" cy="86" r="11" />
+          <circle class="rd-node" cx="73" cy="44" r="14" />
+        </g>
+        <g id="rd-n2">
+          <circle class="rd-node" cx="-79" cy="-134" r="14" />
+          <circle class="rd-node" cx="78" cy="138" r="12" />
+        </g>
+        <g id="rd-n3">
+          <circle class="rd-node" cx="0" cy="-229" r="12" />
+          <circle class="rd-node" cx="0" cy="233" r="10" />
+        </g>
+        <g id="rd-n4">
+          <circle class="rd-node" cx="23" cy="-302" r="4" />
+          <circle class="rd-node" cx="152" cy="-262" r="4" />
+          <circle class="rd-node" cx="251" cy="-170" r="4" />
+          <circle class="rd-node" cx="301" cy="-44" r="4" />
+          <circle class="rd-node" cx="291" cy="91" r="4" />
+          <circle class="rd-node" cx="223" cy="209" r="4" />
+          <circle class="rd-node" cx="111" cy="285" r="4" />
+          <circle class="rd-node" cx="-23" cy="305" r="4" />
+          <circle class="rd-node" cx="-153" cy="266" r="4" />
+          <circle class="rd-node" cx="-252" cy="173" r="4" />
+          <circle class="rd-node" cx="-301" cy="47" r="4" />
+          <circle class="rd-node" cx="-291" cy="-88" r="4" />
+          <circle class="rd-node" cx="-224" cy="-205" r="4" />
+          <circle class="rd-node" cx="-112" cy="-282" r="4" />
+        </g>
+      </svg>
+    </div>
+    <div id="rd-side" class="clip" data-start="0" data-duration="9">
+      <div id="rd-head">It draws the repo<br />as a <em>radar</em>.</div>
+      <div class="rd-row" id="rd-row1"><b>1</b>Gates</div>
+      <div class="rd-row" id="rd-row2"><b>2</b>Application</div>
+      <div class="rd-row" id="rd-row3"><b>3</b>Domain</div>
+      <div class="rd-row" id="rd-row4"><b>4</b>Persistence and externals</div>
+    </div>
+    <div id="rd-sel" class="clip" data-start="0" data-duration="9"></div>
+    <div id="rd-cursor" class="clip" data-start="0" data-duration="9">
+      <svg width="56" height="64" viewBox="0 0 28 32">
+        <path d="M2 2 L2 26 L8.5 20 L13 30 L17 28 L12.5 18.5 L21 18.5 Z" fill="#0a0908" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round" />
+      </svg>
+    </div>
+    <div id="rd-iris" class="clip" data-start="0" data-duration="9"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const K = 1920 / 1892;
+    const CX = 896, CY = 560;
+    const NX = CX, NY = CY + 233 * K;
+
+    tl.set("#rd-iris", { clipPath: `circle(0px at ${NX}px ${NY}px)` }, 0);
+    tl.set("#rd-sel", { x: NX - 24, y: NY - 24, scale: 0.6 }, 0);
+    tl.set("#rd-cursor", { x: 1560, y: 1140 }, 0);
+
+    tl.fromTo(
+      "#rd-wrap",
+      { x: 700 - 330, y: 545 - 330, scale: 1.45, opacity: 0, filter: "blur(10px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.25, ease: "power2.out" },
+      0,
+    );
+    ["#rd-r1", "#rd-r2", "#rd-r3", "#rd-r4"].forEach((id, i) => {
+      const r = [84, 158, 231, 305][i];
+      const len = 2 * Math.PI * r;
+      tl.fromTo(
+        id,
+        { strokeDasharray: len, strokeDashoffset: len },
+        { strokeDashoffset: 0, duration: 0.7, ease: "power2.inOut" },
+        0.2 + i * 0.35,
+      );
+      tl.fromTo(`#rd-l${i + 1}`, { opacity: 0 }, { opacity: 1, duration: 0.2 }, 0.45 + i * 0.35);
+      tl.fromTo(
+        `#rd-row${i + 1}`,
+        { opacity: 0, filter: "blur(6px)" },
+        { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out" },
+        0.45 + i * 0.35,
+      );
+      tl.fromTo(
+        `#rd-n${i + 1} circle`,
+        { scale: 0, transformOrigin: "50% 50%" },
+        { scale: 1, duration: 0.45, stagger: i === 3 ? 0.035 : 0.06, ease: "expo.out" },
+        0.6 + i * 0.35,
+      );
+    });
+    tl.fromTo(
+      "#rd-head",
+      { opacity: 0, filter: "blur(8px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
+      0.2,
+    );
+    tl.fromTo(
+      "#rd-edges line",
+      { strokeDasharray: 600, strokeDashoffset: 600 },
+      { strokeDashoffset: 0, duration: 0.8, stagger: 0.06, ease: "power2.out" },
+      2.2,
+    );
+
+    tl.to("#rd-side", { opacity: 0, filter: "blur(8px)", duration: 0.25, ease: "power3.in" }, 4.6);
+    tl.to("#rd-wrap", { x: CX - 330, y: CY - 330, scale: K, duration: 0.9, ease: "power2.inOut" }, 4.9);
+    tl.to("#rd-shot", { opacity: 1, duration: 0.45, ease: "power1.out" }, 5.75);
+    tl.to("#rd-wrap", { opacity: 0, duration: 0.3 }, 6.1);
+
+    tl.to("#rd-cursor", { x: NX - 4, y: NY - 4, duration: 0.9, ease: "power3.out" }, 6.4);
+    tl.to("#rd-cursor", { scale: 0.88, duration: 0.08, yoyo: true, repeat: 1, transformOrigin: "4px 4px" }, 7.55);
+    tl.to("#rd-sel", { opacity: 1, scale: 1, duration: 0.3, ease: "expo.out" }, 7.6);
+    tl.to("#rd-iris", { clipPath: `circle(2300px at ${NX}px ${NY}px)`, duration: 0.45, ease: "power3.in" }, 8.1);
+    window.__timelines["radar"] = tl;
+  </script>
+</template>
