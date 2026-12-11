@@ -949,4 +949,17 @@ Implementation and evidence, `[confirmed]`:
   (thread join timeout falls back to a refusal), `R3-002` and `R4-002` (unparseable stream lines
   are dropped and the downstream mismatch refuses), and `R3-003` (no unit test for the stream
   parser boundaries) are informational, the last one addressed by `d21ff55`.
-- Independent verifier (`gentle-ai-verify`) is running its own probes; its verdict is appended next.
+- Independent verifier (`gentle-ai-verify`, own scratch copies): all five probes PASS, no
+  blockers. Core F3 (the forging-both attack is refused as `outcome_mismatch` naming
+  `test_ok`, while the base commit shows the forged table), no false refusal on an honest
+  mission, the socket anti-race (connect-first and duplicate-injection are both refused),
+  I-7 through the stream channel, and no regression (528 passed). Two advisories, none owed
+  a correction: the junit files in the record dir hold the raw parametrized id on disk
+  (local-only, pre-existing since T10); and the connect-first residual matches L26,
+  confirming the "costlier, not impossible" claim. Three probes became durable tests in
+  `d857196`: connect-first refusal, duplicate-injection refusal, and the same-outcome
+  duplicate in the parser unit test.
+- The test and docs commits (`d21ff55`, `2e0a196`, `d857196`) were assessed separately:
+  tier medium, 62 changed lines at the first assess, `reviewDue: false` (under_budget), no
+  native review started for them; only `d62bb57` (the trust-boundary code) owed the native
+  review recorded above.
