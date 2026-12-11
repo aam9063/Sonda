@@ -108,6 +108,7 @@ fixture.
 | T13 | S2 | feat/m4-mission-board, delegated writer | `4780309` | done: the fixture can yield a green suite under the sandbox interpreter, trap cases intact |
 | T10c | S9 S10 | feat/m4-evidence-refusal, delegated writer | pending | done: each side of the behaviour table is built from two channels (junit report and verbose stdout) and the whole table is refused on any disagreement, with the refusal recorded next to the cases; forgery now costs keeping two channels in agreement (I-1, I-5, I-7) |
 | T10d | S9 S10 | feat/m4-evidence-refusal, delegated writer | pending | done: the sandbox excerpt holds 65 536 redacted characters so an honest suite is never refused for losing its verbose tail, and a truncated channel refuses as a machine limit, not as an accusation (I-5, I-7) |
+| T14 | S10 | feat/m4-sandbox-stderr, delegated writer | pending | done: a command whose failure is only on stderr is recorded and quoted: `Run.stderr_excerpt` (redacted like stdout, I-7), persisted through a one-shot ledger migration, and the red-net stop detail falls back to it when stdout printed nothing (I-5, I-7) |
 
 ## Log
 
@@ -779,3 +780,54 @@ already formatted; `uv run pyright` 0 errors; `uv run lint-imports` 3 contracts 
 Worktree note: while T10d was written, `ui/src/` files of another agent's unit appeared modified in
 the shared working tree (the exact hazard L19 recorded). They were left untouched, unstaged, and out
 of this report.
+
+### L24
+
+T14, the defect L23 made visible at CI scale: `it printed: undefined`. `subprocess.run` captured
+stderr since the first sandbox commit, but `_execute` threw it away, so a command whose failure
+lives only on stderr (pnpm, ng, node) recorded an empty excerpt and the stop detail of a net that
+failed that way quoted nothing.
+
+Four moves, each observed RED first (6 failing tests, 35 focused passing ones):
+
+- `Run.stderr_excerpt: str = ""` in `sonda.models`, default empty so every payload written before
+  the field existed still deserializes.
+- The ledger had no migration mechanism: `_connection` only ran `CREATE TABLE IF NOT EXISTS`, which
+  never adds a column to an existing table. The smallest migration was introduced in `_migrate`,
+  called once per connection: a `PRAGMA table_info(runs)` guard, then one
+  `ALTER TABLE runs ADD COLUMN stderr_excerpt TEXT NOT NULL DEFAULT ''`. A ledger written before
+  this change opens, reads, and accepts new runs; a fresh ledger is created with the column, so the
+  migration is a no-op there.
+- `_execute` stores `redact(stderr[:_REDACT_WINDOW])[:EXCERPT_LIMIT]`, byte for byte the treatment
+  `stdout_excerpt` gets (I-7). No second hash: `stdout_sha256` stays the single integrity anchor.
+- `_printed` now reads the excerpts in order, stdout first, stderr only when stdout printed nothing,
+  so the message shape (`; it printed: <line>`) is unchanged and the quoted line is already redacted
+  (I-7). Only the red-net stop quotes a run; the behavior-diff stop never did.
+
+| Probe | Setup | RED failure (observed) | GREEN (observed) |
+|---|---|---|---|
+| stderr-only run | a shim command on PATH that prints one line on stderr and exits 1 | `AttributeError: stderr_excerpt`: the field did not exist and stdout stayed the only excerpt | `exit_code 1`, `stdout_excerpt == ""`, the line inside `stderr_excerpt` |
+| secret on stderr (I-7) | the same shim printing a `ghp_` token | `AttributeError: stderr_excerpt` | `[redacted:github-token]` in the excerpt, raw token absent |
+| old ledger | a ledger file built with the pre-column `runs` schema, one row inserted by hand | `sqlite3.OperationalError: no such column: stderr_excerpt` | the run reads back with `stderr_excerpt == ""`, and a new stderr run inserts cleanly after the migration |
+| stderr-only red net | a mission whose allowlisted suite prints its failure only on stderr | the stop detail ended at `(I-6)` with nothing after it, the exact CI shape | `it printed: pnpm-err: cache directory is missing` in the step detail |
+
+Checks observed by the writer: `uv run pytest -q` 513 passed; `uv run ruff check .` all checks
+passed; `uv run ruff format --check .` 114 files already formatted; `uv run pyright` 0 errors,
+0 warnings; `uv run lint-imports` 3 contracts kept; `check_arch.py` 30 modules ok; `check_text.py`
+8 files ok.
+
+### L25
+
+The independent verifier of T14 (`8077641`) confirmed the migration preserves data, is idempotent,
+and never rewrites old rows, and that stderr redaction holds for six complete secret classes. It also
+found a gap that this unit does NOT close and must not pretend to: the shared redactor redacts a
+secret only up to a line break, so a token, key or JWT wrapped across lines stores its continuation
+fragment raw, and a wrapped JWT can come back with both halves raw. That limitation is pre-existing
+in the shared redactor (it also governs stdout since T2); the stderr capture is the first surface
+that stores stderr at all, so the gap now covers a new surface. Realistic input: wrapped tokens in
+npm and CI output.
+
+The decision: this unit ships with that limitation documented rather than blocked, because it is not
+a regression of the stderr change and the complete-secret clause holds. The fix, generalizing the
+`_BEARER` pattern's wrap-across-lines handling to the generic token, key and JWT patterns, is its own
+security unit, item 2, tracked as T16. It also improves the existing stdout path.

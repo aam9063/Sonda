@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS runs (
     exit_code INTEGER NOT NULL,
     stdout_sha256 TEXT NOT NULL,
     stdout_excerpt TEXT NOT NULL,
+    stderr_excerpt TEXT NOT NULL DEFAULT '',
     duration_ms INTEGER NOT NULL,
     started_at TEXT NOT NULL
 );
@@ -124,7 +125,8 @@ class Ledger:
         try:
             conn.execute(
                 "INSERT INTO runs (id, argv, cwd, exit_code, stdout_sha256, "
-                "stdout_excerpt, duration_ms, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "stdout_excerpt, stderr_excerpt, duration_ms, started_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     run.id,
                     json.dumps(run.argv),
@@ -132,6 +134,7 @@ class Ledger:
                     run.exit_code,
                     run.stdout_sha256,
                     run.stdout_excerpt,
+                    run.stderr_excerpt,
                     run.duration_ms,
                     run.started_at.isoformat(),
                 ),
@@ -256,12 +259,13 @@ class Ledger:
                 exit_code=row[3],
                 stdout_sha256=row[4],
                 stdout_excerpt=row[5],
-                duration_ms=row[6],
-                started_at=datetime.fromisoformat(row[7]),
+                stderr_excerpt=row[6],
+                duration_ms=row[7],
+                started_at=datetime.fromisoformat(row[8]),
             )
             for row in self._connection().execute(
                 "SELECT id, argv, cwd, exit_code, stdout_sha256, stdout_excerpt, "
-                "duration_ms, started_at FROM runs ORDER BY rowid"
+                "stderr_excerpt, duration_ms, started_at FROM runs ORDER BY rowid"
             )
         ]
 
@@ -310,8 +314,16 @@ class Ledger:
             conn = sqlite3.connect(self._path)
             conn.execute("PRAGMA foreign_keys = ON")
             conn.executescript(_SCHEMA)
+            self._migrate(conn)
             self._conn = conn
         return self._conn
+
+    def _migrate(self, conn: sqlite3.Connection) -> None:
+        """Add columns older ledgers lack, once, as a no-op when they exist."""
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(runs)")}
+        if "stderr_excerpt" not in columns:
+            conn.execute("ALTER TABLE runs ADD COLUMN stderr_excerpt TEXT NOT NULL DEFAULT ''")
+            conn.commit()
 
     def _check_basis(self, claim: Claim) -> None:
         matching = [prefix for prefix in _BASIS_PREFIXES if claim.basis.startswith(prefix)]
