@@ -815,3 +815,19 @@ Checks observed by the writer: `uv run pytest -q` 513 passed; `uv run ruff check
 passed; `uv run ruff format --check .` 114 files already formatted; `uv run pyright` 0 errors,
 0 warnings; `uv run lint-imports` 3 contracts kept; `check_arch.py` 30 modules ok; `check_text.py`
 8 files ok.
+
+### L25
+
+The independent verifier of T14 (`8077641`) confirmed the migration preserves data, is idempotent,
+and never rewrites old rows, and that stderr redaction holds for six complete secret classes. It also
+found a gap that this unit does NOT close and must not pretend to: the shared redactor redacts a
+secret only up to a line break, so a token, key or JWT wrapped across lines stores its continuation
+fragment raw, and a wrapped JWT can come back with both halves raw. That limitation is pre-existing
+in the shared redactor (it also governs stdout since T2); the stderr capture is the first surface
+that stores stderr at all, so the gap now covers a new surface. Realistic input: wrapped tokens in
+npm and CI output.
+
+The decision: this unit ships with that limitation documented rather than blocked, because it is not
+a regression of the stderr change and the complete-secret clause holds. The fix, generalizing the
+`_BEARER` pattern's wrap-across-lines handling to the generic token, key and JWT patterns, is its own
+security unit, item 2, tracked as T16. It also improves the existing stdout path.
