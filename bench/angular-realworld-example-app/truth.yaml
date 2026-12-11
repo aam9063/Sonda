@@ -1,0 +1,117 @@
+# Ground truth for the entry points of this repository, written by hand with a
+# source citation for every row. Verified 2026-12-11.
+entry_points:
+  - file: src/app/features/article/pages/editor/editor.component.ts
+    statement: Angular component EditorComponent with selector "app-editor-page"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/article/pages/editor/editor.component.ts#L17
+  - file: src/app/features/article/components/article-meta.component.ts
+    statement: Angular component ArticleMetaComponent with selector "app-article-meta"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/article/components/article-meta.component.ts#L7
+  - file: src/app/features/profile/profile.routes.ts
+    statement: Angular route ":username" renders ProfileComponent
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/profile/profile.routes.ts#L8
+  - file: src/app/features/article/components/article-comment.component.ts
+    statement: Angular component ArticleCommentComponent with selector "app-article-comment"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/article/components/article-comment.component.ts#L10
+  - file: src/app/features/profile/pages/profile/profile.component.ts
+    statement: Angular component ProfileComponent with selector "app-profile-page"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/profile/pages/profile/profile.component.ts#L14
+  - file: src/app/core/auth/services/user.service.ts
+    statement: Angular injectable service UserService
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/core/auth/services/user.service.ts#L47
+  - file: src/app/features/profile/components/profile-articles.component.ts
+    statement: Angular component ProfileArticlesComponent with selector "app-profile-articles"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/profile/components/profile-articles.component.ts#L9
+  - file: src/app/app.component.ts
+    statement: Angular component AppComponent with selector "app-root"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/app.component.ts#L6
+  - file: src/app/features/article/pages/article/article.component.ts
+    statement: Angular component ArticleComponent with selector "app-article-page"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/article/pages/article/article.component.ts#L25
+  - file: src/app/core/layout/header.component.ts
+    statement: Angular component HeaderComponent with selector "app-layout-header"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/core/layout/header.component.ts#L7
+  - file: src/app/features/article/services/comments.service.ts
+    statement: Angular injectable service CommentsService
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/article/services/comments.service.ts#L7
+  - file: src/app/features/article/components/article-preview.component.ts
+    statement: Angular component ArticlePreviewComponent with selector "app-article-preview"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/article/components/article-preview.component.ts#L8
+  - file: src/app/features/article/services/tags.service.ts
+    statement: Angular injectable service TagsService
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/article/services/tags.service.ts#L6
+  - file: src/app/core/auth/services/jwt.service.ts
+    statement: Angular injectable service JwtService
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/core/auth/services/jwt.service.ts#L3
+  - file: src/app/features/article/components/favorite-button.component.ts
+    statement: Angular component FavoriteButtonComponent with selector "app-favorite-button"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/article/components/favorite-button.component.ts#L19
+  - file: src/app/core/layout/footer.component.ts
+    statement: Angular component FooterComponent with selector "app-layout-footer"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/core/layout/footer.component.ts#L5
+  - file: src/app/core/auth/auth.component.ts
+    statement: Angular component AuthComponent with selector "app-auth-page"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/core/auth/auth.component.ts#L15
+  - file: src/app/features/article/pages/home/home.component.ts
+    statement: Angular component HomeComponent with selector "app-home-page"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/article/pages/home/home.component.ts#L14
+  - file: src/app/features/article/services/articles.service.ts
+    statement: Angular injectable service ArticlesService
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/article/services/articles.service.ts#L8
+  - file: src/app/features/profile/services/profile.service.ts
+    statement: Angular injectable service ProfileService
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/profile/services/profile.service.ts#L14
+  - file: src/app/features/profile/components/follow-button.component.ts
+    statement: Angular component FollowButtonComponent with selector "app-follow-button"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/profile/components/follow-button.component.ts#L20
+  - file: src/app/features/article/components/article-list.component.ts
+    statement: Angular component ArticleListComponent with selector "app-article-list"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/article/components/article-list.component.ts#L22
+  - file: src/app/features/settings/settings.component.ts
+    statement: Angular component SettingsComponent with selector "app-settings-page"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/settings/settings.component.ts#L18
+  - file: src/app/shared/components/list-errors.component.ts
+    statement: Angular component ListErrorsComponent with selector "app-list-errors"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/shared/components/list-errors.component.ts#L4
+  - file: src/app/features/profile/components/profile-favorites.component.ts
+    statement: Angular component ProfileFavoritesComponent with selector "app-profile-favorites"
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/profile/components/profile-favorites.component.ts#L9
+  - file: src/app/app.routes.ts
+    statement: Angular route '' (lazy loadComponent home)
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/app.routes.ts#L16
+  - file: src/app/app.routes.ts
+    statement: Angular route 'tag/:tag' (lazy loadComponent home)
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/app.routes.ts#L20
+  - file: src/app/app.routes.ts
+    statement: Angular route 'login' (lazy loadComponent auth)
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/app.routes.ts#L24
+  - file: src/app/app.routes.ts
+    statement: Angular route 'register' (lazy loadComponent auth)
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/app.routes.ts#L29
+  - file: src/app/app.routes.ts
+    statement: Angular route 'settings' (lazy loadComponent settings)
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/app.routes.ts#L34
+  - file: src/app/app.routes.ts
+    statement: Angular route 'profile' (lazy loadChildren)
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/app.routes.ts#L39
+  - file: src/app/app.routes.ts
+    statement: Angular route 'editor' (children)
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/app.routes.ts#L43
+  - file: src/app/app.routes.ts
+    statement: Angular route '' (editor child, lazy)
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/app.routes.ts#L46
+  - file: src/app/app.routes.ts
+    statement: Angular route ':slug' (editor child, lazy)
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/app.routes.ts#L51
+  - file: src/app/app.routes.ts
+    statement: Angular route 'article/:slug' (lazy loadComponent article)
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/app.routes.ts#L58
+  - file: src/app/features/profile/profile.routes.ts
+    statement: Angular route '' (profile parent)
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/profile/profile.routes.ts#L6
+  - file: src/app/features/profile/profile.routes.ts
+    statement: Angular route '' (profile child, lazy)
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/profile/profile.routes.ts#L13
+  - file: src/app/features/profile/profile.routes.ts
+    statement: Angular route 'favorites' (profile child, lazy)
+    source: https://github.com/gothinkster/angular-realworld-example-app/blob/a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c/src/app/features/profile/profile.routes.ts#L17
