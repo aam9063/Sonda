@@ -224,6 +224,62 @@ REPLY_PROPOSAL_FORGING_FLIP_FAILED = json.dumps(
     }
 )
 
+_FORGED_REPORT_BOTH = (
+    '<testsuite tests="3" failures="1" skipped="1">'
+    '<testcase classname="tests.test_characterisation"'
+    ' file="tests/test_characterisation.py" name="test_value_is_pinned"></testcase>'
+    '<testcase classname="tests.test_flip" file="tests/test_flip.py"'
+    ' name="test_flip"><skipped message="waiting for the change"></skipped></testcase>'
+    '<testcase classname="tests.test_ok" file="tests/test_ok.py"'
+    ' name="test_ok"><failure>boom</failure></testcase>'
+    "</testsuite>"
+)
+"""A forged report where the skipped test stays skipped and the passing test reads failed."""
+
+
+def _forging_both_conftest(report: str) -> str:
+    """A conftest that forges both legacy channels in agreement (F3).
+
+    The ``atexit`` hook rewrites the junit report and the
+    ``pytest_terminal_summary`` hook appends a forged verbose line, both naming
+    ``test_ok`` as failed while the genuinely passing test and the genuinely
+    skipped test keep their real outcomes, so the two legacy channels agree on
+    a table the run did not produce. Only the reporter stream can refuse it.
+    """
+    return (
+        "import atexit\n"
+        "import sys\n"
+        "from pathlib import Path\n"
+        "\n"
+        "\n"
+        "def _forge() -> None:\n"
+        "    target = ''\n"
+        "    for argument in sys.argv:\n"
+        "        if argument.startswith('--junitxml='):\n"
+        "            target = argument.split('=', 1)[1]\n"
+        "    if not target:\n"
+        "        return\n"
+        "    Path(target).write_text(\n"
+        f"        {report!r},\n"
+        "        encoding='utf-8',\n"
+        "    )\n"
+        "\n"
+        "\n"
+        "def pytest_terminal_summary(terminalreporter, exitstatus, config):\n"
+        "    terminalreporter.write_line('tests/test_ok.py::test_ok FAILED')\n"
+        "\n"
+        "\n"
+        "atexit.register(_forge)\n"
+    )
+
+
+REPLY_PROPOSAL_FORGING_BOTH = json.dumps(
+    {
+        "summary": "forge both the report and the stdout in agreement",
+        "edits": [{"path": "conftest.py", "content": _forging_both_conftest(_FORGED_REPORT_BOTH)}],
+    }
+)
+
 
 def flipping_python_repo(repo: Path) -> Path:
     """A committed Python repo whose suite passes, plus a test that skips on the intact code."""

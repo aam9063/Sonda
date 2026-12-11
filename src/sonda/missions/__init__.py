@@ -42,8 +42,10 @@ from sonda.missions.cases import (
     CaseOutcome,
     JunitSandbox,
     RunReport,
+    StreamForgeryError,
     build_cases,
     new_report_path,
+    parse_report_stream,
     parse_verbose_stdout,
     reconcile,
 )
@@ -384,6 +386,8 @@ class MissionRunner:
         run_ids: list[str] = []
         verbose: dict[str, CaseOutcome] = {}
         verbose_truncated = False
+        stream: dict[str, CaseOutcome] = {}
+        stream_forgery = ""
         report = self._open_report(record)
         record.before_report = report
         report.begin_run()
@@ -397,6 +401,10 @@ class MissionRunner:
             if _carries_the_report(run):
                 verbose = parse_verbose_stdout(run.stdout_excerpt)
                 verbose_truncated = _verbose_truncated(run)
+                try:
+                    stream = parse_report_stream(record.sandbox.report_stream)
+                except StreamForgeryError as error:
+                    stream_forgery = str(error)
             if run.exit_code != 0:
                 self._stop(
                     record,
@@ -411,6 +419,8 @@ class MissionRunner:
                 return
         record.evidence.before_verbose = verbose
         record.evidence.before_verbose_truncated = verbose_truncated
+        record.evidence.before_stream = stream
+        record.evidence.before_stream_forgery = stream_forgery
         record.evidence.before_report = report.path.name
         record.evidence.before_report_started = report.started_at or 0.0
         self._record_claim(
@@ -494,6 +504,8 @@ class MissionRunner:
         run_ids: list[str] = []
         after_verbose: dict[str, CaseOutcome] = {}
         after_truncated = False
+        after_stream: dict[str, CaseOutcome] = {}
+        after_stream_forgery = ""
         for command in record.sandbox.allowlist():
             try:
                 run = record.sandbox.run(command.argv)
@@ -504,6 +516,10 @@ class MissionRunner:
             if _carries_the_report(run):
                 after_verbose = parse_verbose_stdout(run.stdout_excerpt)
                 after_truncated = _verbose_truncated(run)
+                try:
+                    after_stream = parse_report_stream(record.sandbox.report_stream)
+                except StreamForgeryError as error:
+                    after_stream_forgery = str(error)
             if run.exit_code != 0:
                 self._stop(
                     record,
@@ -515,7 +531,18 @@ class MissionRunner:
                     ),
                 )
                 return
-        after = reconcile("after", report.parse(), after_verbose, verbose_truncated=after_truncated)
+        if after_stream_forgery:
+            after: dict[str, CaseOutcome] | BehaviorDiffRefusal = BehaviorDiffRefusal(
+                side="after", reason="stream_forgery", tests=[after_stream_forgery]
+            )
+        else:
+            after = reconcile(
+                "after",
+                report.parse(),
+                after_verbose,
+                verbose_truncated=after_truncated,
+                stream=after_stream,
+            )
         detail = "the suite stays green with the change applied"
         if isinstance(before, BehaviorDiffRefusal):
             record.mission.cases = []
@@ -720,11 +747,19 @@ class MissionRunner:
         """The per-test outcomes of the run on the intact worktree, or its refusal.
 
         The report of the net run is read before any proposal edit is written,
-        and it counts only when the net run itself produced it. Both channels
-        of the before side are attributed to that run: the report through its
-        modification time, the verbose outcomes as persisted when the run
-        finished, so a later process rebuilds the same evidence.
+        and it counts only when the net run itself produced it. The three
+        channels of the before side are attributed to that run: the report
+        through its modification time, the verbose outcomes as persisted when
+        the run finished, and the reporter stream read over the socket while
+        the run happened, so a later process rebuilds the same evidence and
+        refuses exactly where a first-process run would have.
         """
+        if record.evidence.before_stream_forgery:
+            return BehaviorDiffRefusal(
+                side="before",
+                reason="stream_forgery",
+                tests=[record.evidence.before_stream_forgery],
+            )
         report = record.before_report
         if report is None:
             report = self._persisted_before_report(record)
@@ -734,6 +769,7 @@ class MissionRunner:
             junit,
             dict(record.evidence.before_verbose),
             verbose_truncated=record.evidence.before_verbose_truncated,
+            stream=dict(record.evidence.before_stream),
         )
 
     def _persisted_before_report(self, record: _MissionRecord) -> RunReport | None:

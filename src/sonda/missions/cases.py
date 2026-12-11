@@ -43,10 +43,12 @@ __all__ = [
     "CaseOutcome",
     "JunitSandbox",
     "RunReport",
+    "StreamForgeryError",
     "build_cases",
     "junit_flags",
     "new_report_path",
     "parse_junit",
+    "parse_report_stream",
     "parse_verbose_stdout",
     "reconcile",
     "with_junit_report",
@@ -67,11 +69,22 @@ _VERBOSE_OUTCOMES: dict[str, CaseOutcome] = {
     "XFAIL": "skipped",
 }
 
+_STREAM_OUTCOMES: dict[str, CaseOutcome] = {
+    "passed": "passed",
+    "failed": "failed",
+    "skipped": "skipped",
+}
+# The self-describing outcomes the reporter writes on its socket stream.
+
 CaseOutcome = Literal["passed", "failed", "skipped", "missing"]
 
 RefusalSide = Literal["before", "after"]
 RefusalReason = Literal[
-    "empty_channel", "presence_mismatch", "outcome_mismatch", "truncated_verbose"
+    "empty_channel",
+    "presence_mismatch",
+    "outcome_mismatch",
+    "stream_forgery",
+    "truncated_verbose",
 ]
 
 
@@ -220,6 +233,38 @@ def parse_junit(path: Path) -> dict[str, CaseOutcome]:
     return results
 
 
+def parse_report_stream(text: str) -> dict[str, CaseOutcome]:
+    """Map test id to outcome from the reporter's socket stream (F3).
+
+    The third channel behind a side of the behaviour table: the Sonda reporter
+    emits one line per test, ``<test id>\t<outcome>``, as each test finishes,
+    and the parent reads it over a loopback socket while the run happens. A
+    test id may appear exactly once; a duplicate is a forgery, because an
+    honest reporter never emits two lines for the same test, so it raises
+    instead of letting a later line override an earlier one. Ids come back
+    redacted (I-7), like the verbose channel, so the three channels are
+    compared on the same shape. Lines that do not parse are not evidence, and
+    an empty stream against a non-empty side is refused downstream.
+    """
+    results: dict[str, CaseOutcome] = {}
+    for line in text.splitlines():
+        raw_id, separator, raw_outcome = line.partition("\t")
+        if not separator:
+            continue
+        outcome = _STREAM_OUTCOMES.get(raw_outcome)
+        if outcome is None:
+            continue
+        test_id = redact(raw_id)
+        if test_id in results:
+            raise StreamForgeryError(test_id)
+        results[test_id] = outcome
+    return results
+
+
+class StreamForgeryError(ValueError):
+    """The reporter stream held a duplicate test, a forgery, not an honest run."""
+
+
 def parse_verbose_stdout(text: str) -> dict[str, CaseOutcome]:
     """Map test id to outcome from pytest's verbose output lines.
 
@@ -245,25 +290,43 @@ def reconcile(
     verbose: dict[str, CaseOutcome],
     *,
     verbose_truncated: bool = False,
+    stream: dict[str, CaseOutcome] | None = None,
 ) -> dict[str, CaseOutcome] | BehaviorDiffRefusal:
-    """One side's outcomes where the two channels agree, a refusal otherwise.
+    """One side's outcomes where every channel agrees, a refusal otherwise.
 
-    The junit report and the verbose stdout are independent signals, so the
-    side counts only where they agree. A test present in one channel and not
-    in the other, two different outcomes for the same test, or one channel
-    empty while the other is not, refuses the table with its reason and the
-    redacted tests involved (I-7). Two empty channels agree on no evidence at
-    all, which is the degrade path where no allowlisted command measured
-    tests: no cases and no refusal.
+    The junit report and the verbose stdout are the two channels pytest leaves
+    behind; the stream is the third channel the Sonda reporter emitted to the
+    parent over a loopback socket while the run happened (F3). The side counts
+    only where the two legacy channels agree, and then only where the stream
+    agrees with them. A test present in one channel and not in another, two
+    different outcomes for the same test, or one channel empty while another is
+    not, refuses the table with its reason and the redacted tests involved
+    (I-7). Two empty channels agree on no evidence at all, which is the degrade
+    path where no allowlisted command measured tests: no cases and no refusal.
 
-    An outcome mismatch on a test both channels can see is an accusation and
+    An outcome mismatch on a test every channel can see is an accusation and
     wins, because it is provable. A verbose channel that reached the sandbox's
     excerpt cap refuses the side as ``truncated_verbose`` whatever the sets
-    say: a truncated channel cannot prove that a test is absent, so a report
-    trimmed to the visible set would otherwise produce a table of false
-    ``missing`` rows. There the reason names a machine limit, not a forgery,
-    and either way no table exists.
+    say: a truncated channel cannot prove that a test is absent. The stream is
+    never truncated, because the parent reads it from a socket that is not
+    capped, so it is the channel that pins the other two.
     """
+    agreed = _reconcile_two(side, junit, verbose, verbose_truncated=verbose_truncated)
+    if isinstance(agreed, BehaviorDiffRefusal):
+        return agreed
+    if stream is None:
+        return agreed
+    return _reconcile_stream(side, stream, agreed)
+
+
+def _reconcile_two(
+    side: RefusalSide,
+    junit: dict[str, CaseOutcome],
+    verbose: dict[str, CaseOutcome],
+    *,
+    verbose_truncated: bool,
+) -> dict[str, CaseOutcome] | BehaviorDiffRefusal:
+    """The two legacy channels must agree before the stream is consulted."""
     junit_ids: dict[str, CaseOutcome] = {
         redact(test_id): outcome for test_id, outcome in junit.items()
     }
@@ -280,10 +343,6 @@ def reconcile(
     if disagreement:
         return BehaviorDiffRefusal(side=side, reason="outcome_mismatch", tests=disagreement)
     if verbose_truncated:
-        # A channel that hit its cap cannot prove that a test is absent, since
-        # the test may have fallen off the end. Refusing here is what stops a
-        # report trimmed to the visible set from producing a table full of
-        # false "missing" rows.
         return BehaviorDiffRefusal(
             side=side, reason="truncated_verbose", tests=sorted(set(junit_ids) ^ set(verbose))
         )
@@ -294,6 +353,38 @@ def reconcile(
             tests=sorted(set(junit_ids) ^ set(verbose)),
         )
     return junit_ids
+
+
+def _reconcile_stream(
+    side: RefusalSide,
+    stream: dict[str, CaseOutcome],
+    agreed: dict[str, CaseOutcome],
+) -> dict[str, CaseOutcome] | BehaviorDiffRefusal:
+    """The reporter stream must agree with the two channels that already agreed.
+
+    The stream is Sonda's own channel, read from a socket while the run
+    happened, so a disagreement here is a forgery or a machine failure, never
+    an honest difference: it refuses the side either way. An empty stream
+    against a non-empty agreement is the reporter not having fired, which is
+    the empty-channel refusal of the two-channel case.
+    """
+    if not stream and not agreed:
+        return {}
+    if not stream or not agreed:
+        present = stream or agreed
+        return BehaviorDiffRefusal(side=side, reason="empty_channel", tests=sorted(present))
+    disagreement = sorted(
+        test_id for test_id in set(stream) & set(agreed) if stream[test_id] != agreed[test_id]
+    )
+    if disagreement:
+        return BehaviorDiffRefusal(side=side, reason="outcome_mismatch", tests=disagreement)
+    if set(stream) != set(agreed):
+        return BehaviorDiffRefusal(
+            side=side,
+            reason="presence_mismatch",
+            tests=sorted(set(stream) ^ set(agreed)),
+        )
+    return agreed
 
 
 def build_cases(

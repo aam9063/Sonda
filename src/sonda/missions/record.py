@@ -85,6 +85,8 @@ class MissionEvidence(BaseModel):
     before_report_started: float = 0.0
     before_verbose: dict[str, CaseOutcome] = Field(default_factory=dict[str, CaseOutcome])
     before_verbose_truncated: bool = False
+    before_stream: dict[str, CaseOutcome] = Field(default_factory=dict[str, CaseOutcome])
+    before_stream_forgery: str = ""
     claims: list[MissionClaimLine] = Field(default_factory=list[MissionClaimLine])
 
 

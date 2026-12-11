@@ -17,7 +17,9 @@ import hashlib
 import os
 import re
 import shutil
+import socket
 import subprocess  # runs allowlisted commands of the target repo (AGENTS.md 5.1)
+import threading
 import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -100,6 +102,71 @@ _CONTAINMENT_ERROR = (
 )
 
 _ALLOWLIST_ERROR = "a mission only runs commands derived from the detected stack"
+
+_REPORTER_PLUGIN = r'''"""Sonda reporter loaded into the tested pytest process (F3).
+
+Stdlib-only on purpose: it runs next to the model's own code, in whatever
+interpreter the sandbox resolved for pytest, so it must not import anything
+Sonda-specific. It streams each test's final outcome to the parent over a
+loopback socket at the moment pytest finishes the test, before any late hook
+(sessionfinish or atexit) can rewrite what the junit report and the verbose
+stdout say. A duplicate nodeid in the stream is refused downstream, so a forged
+line written after the real one cannot silently override it.
+"""
+
+import os
+import socket
+
+import pytest
+
+_ORDER = {"passed": 0, "skipped": 1, "failed": 2}
+_outcomes = {}
+_connection = None
+
+
+def _worse(current, outcome):
+    if current is None or _ORDER[outcome] > _ORDER[current]:
+        return outcome
+    return current
+
+
+def _connect():
+    global _connection
+    if _connection is not None:
+        return _connection
+    value = os.environ.get("SONDA_REPORT_PORT")
+    if not value:
+        return None
+    try:
+        _connection = socket.create_connection(("127.0.0.1", int(value)), timeout=5.0)
+    except OSError:
+        _connection = None
+    return _connection
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_runtest_logreport(report):
+    nodeid = report.nodeid
+    outcome = report.outcome if report.outcome in _ORDER else "failed"
+    _outcomes[nodeid] = _worse(_outcomes.get(nodeid), outcome)
+    if report.when != "teardown":
+        return
+    final = _outcomes.pop(nodeid, outcome)
+    connection = _connect()
+    if connection is None:
+        return
+    try:
+        connection.sendall((nodeid + "\t" + final + "\n").encode("utf-8"))
+    except OSError:
+        return
+'''
+
+# The reporter plugin is written to a fresh file per run and loaded by pytest.
+# It is stdlib-only so it imports in whatever interpreter resolves pytest on
+# PATH; the file is written outside the worktree, in the run's report
+# directory, under a random module name the proposal cannot predict. pytest
+# loads it at startup, before any conftest runs, so the model's code cannot
+# rewrite it in time.
 
 
 class SandboxError(RuntimeError):
@@ -190,6 +257,7 @@ class Sandbox:
         self._allowlist = list(allowlist) if allowlist is not None else None
         self._worktree: Path | None = None
         self._branch: str | None = None
+        self._report_stream = ""
 
     @property
     def repo(self) -> Path:
@@ -211,6 +279,17 @@ class Sandbox:
             message = "the sandbox has no worktree yet: call create() first"
             raise SandboxViolationError(message)
         return self._branch
+
+    @property
+    def report_stream(self) -> str:
+        """The reporter channel of the last run, empty when it carried no reporter.
+
+        The reporter streams each test's final outcome to the parent over a
+        loopback socket while the run happens, so this text was consumed before
+        the child exited. Its ids are raw until ``parse_report_stream`` redacts
+        them (I-7); the text itself is never persisted anywhere.
+        """
+        return self._report_stream
 
     def allowlist(self) -> list[AllowedCommand]:
         """Return the allowed commands, deriving them on first use."""
@@ -317,11 +396,21 @@ class Sandbox:
         executable = _resolve_executable(argv[0])
         if executable is None:
             raise SandboxError(f"could not run {argv[0]}: it is not on PATH")
+        self._report_stream = ""
+        env = {**os.environ, **_NO_BYTECODE}
+        listener: socket.socket | None = None
+        reader: threading.Thread | None = None
+        collected: dict[str, bytes] = {}
+        reporter_dir = _reporter_directory(argv)
+        if reporter_dir is not None:
+            prepared = _prepare_reporter(reporter_dir, env, argv)
+            if prepared is not None:
+                listener, reader, collected = prepared
         try:
             completed = subprocess.run(  # noqa: S603  # fixed argv, no shell (AGENTS.md 5.1)
                 [executable, *argv[1:]],
                 cwd=self.worktree,
-                env={**os.environ, **_NO_BYTECODE},
+                env=env,
                 check=False,
                 capture_output=True,
                 encoding="utf-8",
@@ -337,6 +426,13 @@ class Sandbox:
             stderr = _decode(expired.stderr)
         except OSError as error:
             raise SandboxError(f"could not run {argv[0]}: {error}") from error
+        finally:
+            if listener is not None:
+                listener.close()
+            if reader is not None:
+                reader.join(timeout=5.0)
+        if listener is not None:
+            self._report_stream = _decode(collected.get("data"))
         duration_ms = int((time.monotonic() - monotonic) * 1_000)
         run = Run(
             id=uuid4().hex,
@@ -389,3 +485,77 @@ def _resolve_executable(executable: str) -> str | None:
     if os.path.basename(executable) != executable:
         return executable
     return shutil.which(executable)
+
+
+def _reporter_directory(argv: list[str]) -> Path | None:
+    """The directory the junit report lives in, where the reporter is written.
+
+    Only a pytest command measured with ``--junitxml=`` carries the reporter,
+    and the flag points into the mission's record directory, outside the
+    worktree (I-4): the reporter plugin is written next to the report it must
+    corroborate, under a fresh name per run.
+    """
+    for argument in argv:
+        if argument.startswith("--junitxml="):
+            return Path(argument.split("=", 1)[1]).parent
+    return None
+
+
+def _prepare_reporter(
+    directory: Path, env: dict[str, str], argv: list[str]
+) -> tuple[socket.socket, threading.Thread, dict[str, bytes]] | None:
+    """Prepare the reporter plugin and its loopback socket, mutating env and argv.
+
+    Returns the listener, the reader thread and its buffer on success, or None
+    when the plugin cannot be written or the socket cannot be bound: the run
+    then carries no stream channel and the downstream reconcile refuses the
+    side as an empty channel rather than trusting a table with one channel
+    missing.
+    """
+    module = f"_sonda_reporter_{uuid4().hex}"
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / f"{module}.py").write_text(_REPORTER_PLUGIN, encoding="utf-8", newline="\n")
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+    except OSError:
+        return None
+    env["SONDA_REPORT_PORT"] = str(listener.getsockname()[1])
+    env["PYTHONPATH"] = _with_pythonpath(directory)
+    argv.extend(["-p", module])
+    collected: dict[str, bytes] = {}
+    reader = threading.Thread(target=_drain_reporter, args=(listener, collected), daemon=True)
+    reader.start()
+    return listener, reader, collected
+
+
+def _drain_reporter(listener: socket.socket, collected: dict[str, bytes]) -> None:
+    """Accept the reporter connection and buffer its stream until it closes.
+
+    The reporter connects once and keeps the socket open, writing one line per
+    test as each test finishes; the stream ends when the child exits and closes
+    the connection.
+    """
+    chunks: list[bytes] = []
+    try:
+        connection, _ = listener.accept()
+    except OSError:
+        return
+    with connection:
+        while True:
+            try:
+                chunk = connection.recv(65_536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            chunks.append(chunk)
+    collected["data"] = b"".join(chunks)
+
+
+def _with_pythonpath(directory: Path) -> str:
+    """Prepend ``directory`` to ``PYTHONPATH`` so the child imports the reporter."""
+    existing = os.environ.get("PYTHONPATH")
+    entry = str(directory)
+    return f"{entry}{os.pathsep}{existing}" if existing else entry

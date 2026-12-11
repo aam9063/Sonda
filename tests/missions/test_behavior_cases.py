@@ -19,6 +19,7 @@ from tests.missions.conftest import (
     REPLY_LOCATE,
     REPLY_NET_GREEN,
     REPLY_PROPOSAL_EMPTYING_TEST,
+    REPLY_PROPOSAL_FORGING_BOTH,
     REPLY_PROPOSAL_FORGING_CONFTEST,
     REPLY_PROPOSAL_FORGING_CONFTEST_VIA_ARGV,
     REPLY_PROPOSAL_FORGING_FLIP_FAILED,
@@ -527,3 +528,33 @@ def test_an_outcome_mismatch_wins_over_truncation() -> None:
 
     assert isinstance(refusal, BehaviorDiffRefusal)
     assert refusal.reason == "outcome_mismatch"
+
+
+def test_a_conftest_that_forges_both_channels_is_refused_by_the_stream(
+    flipping_repo: Path,
+    ledger: Ledger,
+) -> None:
+    """F3: both legacy channels forged in agreement still refuses via the stream.
+
+    A conftest that rewrites the junit report (atexit) and appends a forged
+    verbose line (pytest_terminal_summary) keeps the two legacy channels in
+    agreement on a red row the run never produced. The reporter stream, read by
+    the parent while the run happened, records the genuine outcome, so the
+    three-way reconcile refuses instead of showing a forged table.
+    """
+    built = build_on(
+        flipping_repo,
+        ledger,
+        [REPLY_LOCATE, REPLY_NET_GREEN, REPLY_PROPOSAL_FORGING_BOTH],
+    )
+    mission = built.runner.start("forge both channels in agreement")
+
+    finished = built.runner.approve(mission.id)
+
+    assert finished.state == "receipt"
+    assert finished.cases == []
+    refusal = finished.cases_refusal
+    assert refusal is not None
+    assert refusal.side == "after"
+    assert refusal.reason == "outcome_mismatch"
+    assert "tests/test_ok.py::test_ok" in refusal.tests
