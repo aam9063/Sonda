@@ -1,0 +1,8 @@
+{
+  "title": "Sonda dashboard redesign",
+  "brief": "Rediseñar la UI de Sonda: estética de dashboard, tipografía Inter, más moderna, acento verde #00a896. En claro: fondo blanco + verde. En oscuro: verde sobre fondo oscuro.",
+  "artboards": [
+    { "file": "01-light-dashboard.html", "title": "Dashboard claro", "tradeoff": "Blanco con acento verde #00a896; tarjetas y sidebar; máxima legibilidad", "width": 1440, "height": 900 },
+    { "file": "02-dark-dashboard.html", "title": "Dashboard oscuro", "tradeoff": "Fondo oscuro con el mismo verde #00a896; el radar gana contraste", "width": 1440, "height": 900 }
+  ]
+}

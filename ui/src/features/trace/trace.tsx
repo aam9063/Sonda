@@ -51,19 +51,19 @@ export function FlightTrace({ locale, entry }: FlightTraceProps): JSX.Element {
   return (
     <section
       aria-label={translate(locale, "trace.title")}
-      className="rounded-lg border border-slate-200 p-4 dark:border-slate-800"
+      className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-sonda-line dark:bg-sonda-surface"
       data-testid="flight-trace"
     >
-      <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-sonda-muted">
         {translate(locale, "trace.title")}
       </h2>
       {current.kind === "idle" && (
-        <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="trace-empty">
+        <p className="text-xs text-slate-500 dark:text-sonda-muted" data-testid="trace-empty">
           {translate(locale, "trace.empty")}
         </p>
       )}
       {current.kind === "loading" && (
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-slate-500 dark:text-sonda-muted">
           {translate(locale, "app.loading")}
         </p>
       )}
@@ -80,14 +80,14 @@ export function FlightTrace({ locale, entry }: FlightTraceProps): JSX.Element {
                 className={
                   hop.confidence === "inferred"
                     ? "rounded border border-dashed border-amber-500 px-2 py-1 font-mono text-xs"
-                    : "rounded border border-slate-200 px-2 py-1 font-mono text-xs dark:border-slate-800"
+                    : "rounded border border-slate-200 px-2 py-1 font-mono text-xs dark:border-sonda-line"
                 }
                 data-confidence={hop.confidence}
                 data-testid={hop.confidence === "inferred" ? "trace-hop-inferred" : "trace-hop"}
                 key={`${String(index)}-${hop.node}`}
               >
-                <span className="text-slate-700 dark:text-slate-200">{hop.node}</span>
-                <span className="ml-2 text-slate-500 dark:text-slate-400">
+                <span className="text-slate-700 dark:text-white">{hop.node}</span>
+                <span className="ml-2 text-slate-500 dark:text-sonda-muted">
                   {hop.confidence === "inferred"
                     ? translate(locale, "trace.inferred")
                     : hop.edgeKind}

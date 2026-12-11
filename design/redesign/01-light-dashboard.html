@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sonda — dashboard claro</title>
+<style>
+  :root {
+    --green: #00a896;
+    --green-ink: #007a6e;
+    --green-soft: #e6f7f4;
+    --ink: #10201d;
+    --muted: #5b6b68;
+    --line: #e3ece9;
+    --bg: #ffffff;
+    --card: #ffffff;
+    --amber: #b7791f;
+    --red: #d43d3d;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+  }
+  .app { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+  aside {
+    border-right: 1px solid var(--line);
+    padding: 20px 14px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; margin: 0 8px 18px; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px var(--green-soft); }
+  .nav { display: flex; flex-direction: column; gap: 2px; }
+  .nav button {
+    display: flex; align-items: center; gap: 10px; border: 0; background: none; cursor: pointer;
+    color: var(--muted); padding: 9px 12px; border-radius: 9px; font: inherit; text-align: left;
+  }
+  .nav button:hover { background: var(--green-soft); color: var(--green-ink); }
+  .nav button.active { background: var(--green); color: #fff; font-weight: 600; }
+  main { padding: 20px 26px; display: flex; flex-direction: column; gap: 18px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; }
+  header.top h1 { font-size: 20px; margin: 0; }
+  header.top .actions { display: flex; gap: 8px; align-items: center; }
+  .pill { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .pill.primary { background: var(--green); border-color: var(--green); color: #fff; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 18px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; }
+  .radar { aspect-ratio: 1; max-height: 460px; position: relative; border-radius: 50%;
+    background: radial-gradient(circle, transparent 49%, var(--line) 50%, transparent 52%),
+                radial-gradient(circle, transparent 31%, var(--line) 32%, transparent 34%),
+                radial-gradient(circle, transparent 14%, var(--line) 15%, transparent 17%);
+  }
+  .node { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--green); transform: translate(-50%, -50%); }
+  .node.dim { background: var(--muted); opacity: .5; }
+  .node.amber { background: var(--amber); }
+  .node::after { content: attr(data-label); position: absolute; left: 13px; top: -4px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .claims { display: flex; flex-direction: column; gap: 10px; }
+  .claim { display: flex; gap: 10px; align-items: flex-start; }
+  .claim .tag { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
+  .tag.confirmed { background: var(--green-soft); color: var(--green-ink); }
+  .tag.inferred { background: #fdf3e3; color: var(--amber); }
+  .claim .text { font-size: 13px; }
+  .claim .anchor { font-size: 12px; color: var(--muted); font-family: ui-monospace, monospace; }
+  .counters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .counter { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+  .counter .n { font-size: 24px; font-weight: 700; color: var(--green-ink); }
+  .counter .l { font-size: 12px; color: var(--muted); }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand"><span class="dot"></span>Sonda</div>
+    <nav class="nav" aria-label="Secciones">
+      <button class="active">Radar</button>
+      <button>Evidencia</button>
+      <button>Impacto</button>
+      <button>Trazado</button>
+      <button>Misiones</button>
+      <button>Informe</button>
+    </nav>
+  </aside>
+  <main>
+    <header class="top">
+      <h1>full-stack-fastapi-template</h1>
+      <div class="actions">
+        <button class="pill primary">Tour · Shift+T</button>
+        <button class="pill">Tabla</button>
+        <button class="pill">Tema</button>
+      </div>
+    </header>
+    <section class="counters" aria-label="Resumen">
+      <div class="counter"><div class="n">142</div><div class="l">confirmadas</div></div>
+      <div class="counter"><div class="n">37</div><div class="l">inferidas</div></div>
+      <div class="counter"><div class="n">4</div><div class="l">sin verificar</div></div>
+    </section>
+    <section class="grid">
+      <div class="card">
+        <h2>Radar</h2>
+        <div class="radar" aria-label="Radar de nodos">
+          <div class="node" style="left:50%; top:50%" data-label="api/"></div>
+          <div class="node" style="left:70%; top:30%" data-label="main.py"></div>
+          <div class="node dim" style="left:32%; top:24%" data-label="db/"></div>
+          <div class="node amber" style="left:64%; top:66%" data-label="tasks/"></div>
+          <div class="node" style="left:26%; top:58%" data-label="core/"></div>
+          <div class="node dim" style="left:48%; top:80%" data-label="cli/"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Evidencia · api/main.py</h2>
+        <div class="claims">
+          <div class="claim">
+            <span class="tag confirmed">confirmada</span>
+            <div><div class="text">FastAPI route GET /health</div>
+            <div class="anchor">app/api/main.py:12</div></div>
+          </div>
+          <div class="claim">
+            <span class="tag confirmed">confirmada</span>
+            <div><div class="text">Persistencia vía SQLModel</div>
+            <div class="anchor">app/models.py:4</div></div>
+          </div>
+          <div class="claim">
+            <span class="tag inferred">inferida</span>
+            <div><div class="text">El estado vive en la sesión</div>
+            <div class="anchor">app/core/config.py</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

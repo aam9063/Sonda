@@ -21,9 +21,9 @@ const TAG_ICONS: Record<ClaimTag, string> = {
 };
 
 const TAG_CLASSES: Record<ClaimTag, string> = {
-  confirmed: "text-cyan-700 dark:text-cyan-300",
+  confirmed: "text-sonda-green-700 dark:text-sonda-green-300",
   inferred: "text-amber-700 dark:text-amber-300",
-  unverified: "text-slate-600 dark:text-slate-300",
+  unverified: "text-slate-600 dark:text-slate-100",
 };
 
 const FRESHNESS_KEYS: Record<ClaimFreshness, TranslationKey> = {
@@ -39,7 +39,7 @@ const FRESHNESS_ICONS: Record<ClaimFreshness, string> = {
 };
 
 const FRESHNESS_CLASSES: Record<ClaimFreshness, string> = {
-  fresh: "text-slate-600 dark:text-slate-300",
+  fresh: "text-slate-600 dark:text-slate-100",
   stale: "text-amber-700 dark:text-amber-300",
   missing: "text-sonda-unrequested",
 };
@@ -81,14 +81,14 @@ export function EvidencePanel({ locale, nodePath, onVerified }: EvidencePanelPro
   return (
     <section
       aria-label={translate(locale, "evidence.title")}
-      className="flex w-full flex-col gap-4 rounded-lg border border-slate-300 bg-white p-4 text-left dark:border-slate-800 dark:bg-slate-900"
+      className="flex w-full flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 text-left dark:border-sonda-line dark:bg-sonda-surface"
       data-testid="evidence-panel"
     >
-      <h2 className="font-mono text-lg text-cyan-700 dark:text-cyan-300">
+      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-sonda-muted">
         {translate(locale, "evidence.title")}
       </h2>
       {nodePath === null ? (
-        <p className="text-sm text-slate-600 dark:text-slate-300" data-testid="evidence-no-selection">
+        <p className="text-sm text-slate-600 dark:text-slate-100" data-testid="evidence-no-selection">
           {translate(locale, "evidence.no-selection")}
         </p>
       ) : (
@@ -153,7 +153,7 @@ function NodeClaims({ locale, nodePath, onVerified }: NodeClaimsProps): JSX.Elem
   return (
     <>
       <button
-        className="self-start rounded-md border border-slate-300 px-3 py-1 text-sm text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-300"
+        className="self-start rounded-md border border-slate-300 px-3 py-1 text-sm text-slate-700 transition-colors hover:border-sonda-green-400 hover:text-sonda-green-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-sonda-line dark:text-slate-100 dark:hover:text-sonda-green-300"
         data-testid="evidence-reverify"
         disabled={verifying}
         onClick={() => {
@@ -164,7 +164,7 @@ function NodeClaims({ locale, nodePath, onVerified }: NodeClaimsProps): JSX.Elem
         {translate(locale, verifying ? "evidence.verifying" : "evidence.reverify")}
       </button>
       {claims === null && !failed ? (
-        <p className="text-sm text-slate-600 dark:text-slate-300" data-testid="evidence-loading">
+        <p className="text-sm text-slate-600 dark:text-slate-100" data-testid="evidence-loading">
           {translate(locale, "evidence.loading")}
         </p>
       ) : null}
@@ -174,14 +174,14 @@ function NodeClaims({ locale, nodePath, onVerified }: NodeClaimsProps): JSX.Elem
         </p>
       ) : null}
       {claims !== null && claims.length === 0 ? (
-        <p className="text-sm text-slate-600 dark:text-slate-300" data-testid="evidence-empty">
+        <p className="text-sm text-slate-600 dark:text-slate-100" data-testid="evidence-empty">
           {translate(locale, "evidence.empty")}
         </p>
       ) : null}
       <ul className="flex flex-col gap-3">
         {(claims ?? []).map((claim) => (
           <li
-            className="flex flex-col gap-1 border-b border-slate-200 pb-3 last:border-b-0 dark:border-slate-800"
+            className="flex flex-col gap-1 border-b border-slate-200 pb-3 last:border-b-0 dark:border-sonda-line"
             data-testid="evidence-claim"
             key={claim.id}
           >
@@ -199,7 +199,7 @@ function NodeClaims({ locale, nodePath, onVerified }: NodeClaimsProps): JSX.Elem
                 {translate(locale, FRESHNESS_KEYS[claim.freshness])}
               </span>
               <span
-                className="text-slate-600 dark:text-slate-400"
+                className="text-slate-600 dark:text-sonda-muted"
                 data-testid="evidence-claim-anchor"
               >
                 {anchorText(claim)}
@@ -210,7 +210,7 @@ function NodeClaims({ locale, nodePath, onVerified }: NodeClaimsProps): JSX.Elem
       </ul>
       <p
         aria-live="polite"
-        className="min-h-5 text-xs text-slate-600 dark:text-slate-300"
+        className="min-h-5 text-xs text-slate-600 dark:text-slate-100"
         data-testid="evidence-outcome"
       >
         {outcomeText(locale, outcome)}

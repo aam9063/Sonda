@@ -37,3 +37,6 @@ testdata/fixture-shop/repo/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Albert private notes (not for git)
+NOTAS-ALBERT.md
