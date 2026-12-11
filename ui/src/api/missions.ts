@@ -51,6 +51,28 @@ export interface BehaviorCase {
   readonly requested: boolean;
 }
 
+export type BehaviorDiffRefusalSide = "before" | "after";
+
+export type BehaviorDiffRefusalReason =
+  | "empty_channel"
+  | "presence_mismatch"
+  | "outcome_mismatch"
+  | "truncated_verbose";
+
+/**
+ * Why the engine refused the whole behaviour diff table instead of showing it:
+ * each side is built from two independent evidence channels (the junit report
+ * and the run's verbose stdout) and any disagreement refuses the table. The
+ * refusal says which side failed to verify, why, and which tests are involved
+ * (already redacted by the engine). A refusal raises the cost of forging the
+ * table; it does not make it unforgeable, and the UI must not claim otherwise.
+ */
+export interface BehaviorDiffRefusal {
+  readonly side: BehaviorDiffRefusalSide;
+  readonly reason: BehaviorDiffRefusalReason;
+  readonly tests: readonly string[];
+}
+
 export interface Mission {
   readonly id: string;
   readonly intent: string;
@@ -61,6 +83,8 @@ export interface Mission {
   readonly steps: readonly MissionStep[];
   readonly receiptPath: string | null;
   readonly cases: readonly BehaviorCase[];
+  /** Present only when the engine refused the whole table; null otherwise. */
+  readonly casesRefusal: BehaviorDiffRefusal | null;
 }
 
 export interface MissionEvent {
@@ -110,6 +134,15 @@ const STEP_STATUSES: readonly MissionStepStatus[] = [
 const UNTIL_VALUES: readonly MissionUntil[] = ["net", "proposal", "receipt"];
 
 const CASE_OUTCOMES: readonly CaseOutcome[] = ["passed", "failed", "skipped", "missing"];
+
+const REFUSAL_SIDES: readonly BehaviorDiffRefusalSide[] = ["before", "after"];
+
+const REFUSAL_REASONS: readonly BehaviorDiffRefusalReason[] = [
+  "empty_channel",
+  "presence_mismatch",
+  "outcome_mismatch",
+  "truncated_verbose",
+];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -191,6 +224,17 @@ function parseCases(value: unknown, field: string): readonly BehaviorCase[] {
   return value.map((item, index) => parseCase(item, `${field}[${String(index)}]`));
 }
 
+function parseCasesRefusal(value: unknown, field: string): BehaviorDiffRefusal {
+  if (!isRecord(value)) {
+    throw new MissionPayloadError(`${field} must be an object`);
+  }
+  return {
+    side: literal(value["side"], `${field}.side`, REFUSAL_SIDES),
+    reason: literal(value["reason"], `${field}.reason`, REFUSAL_REASONS),
+    tests: stringList(value["tests"], `${field}.tests`),
+  };
+}
+
 /** Validate the raw `Mission` JSON, throwing `MissionPayloadError` on any mismatch. */
 export function parseMission(payload: unknown): Mission {
   if (!isRecord(payload)) {
@@ -213,6 +257,10 @@ export function parseMission(payload: unknown): Mission {
       payload["cases"] === undefined
         ? []
         : parseCases(payload["cases"], "mission payload field \"cases\""),
+    casesRefusal:
+      payload["cases_refusal"] === undefined
+        ? null
+        : parseCasesRefusal(payload["cases_refusal"], "mission payload field \"cases_refusal\""),
   };
 }
 

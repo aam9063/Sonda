@@ -33,6 +33,7 @@ from sonda.models.redact import redact
 from sonda.scan import StackDetection, detect_stack
 
 __all__ = [
+    "EXCERPT_LIMIT",
     "TIMEOUT_EXIT_CODE",
     "AllowedCommand",
     "Sandbox",
@@ -45,7 +46,15 @@ __all__ = [
 TIMEOUT_EXIT_CODE = 124
 """Exit code a run gets when the timeout killed it, like the coreutils `timeout`."""
 
-_EXCERPT_LIMIT = 2_000
+EXCERPT_LIMIT = 65_536
+"""How much of a run's stdout is stored after redaction.
+
+The excerpt of a run is the second channel behind the behaviour diff, so it
+must hold a whole honest suite's verbose outcome lines, not their first
+screen. The ledger's integrity check stays on `stdout_sha256`, which always
+covers the full output; raising this bound only widens what is stored, never
+what is proven.
+"""
 _NO_BYTECODE = {"PYTHONDONTWRITEBYTECODE": "1"}
 """Environment every run inherits.
 
@@ -53,11 +62,12 @@ A cached `.pyc` records its source mtime in whole seconds, so a source rewritten
 within the same second as the run that produced it is silently ignored and the
 suite passes against code it never loaded. A run must see the tree as it is.
 """
-_REDACT_WINDOW = 16_000
+_REDACT_WINDOW = EXCERPT_LIMIT
 """How much stdout is scanned for secrets before the excerpt is taken.
 
 Redacting is done on a bounded prefix instead of the whole output: no secret is
 longer than this window, and no byte past the excerpt limit is ever stored.
+The window and the excerpt limit coincide, so every stored byte was scanned.
 """
 _SLUG_LIMIT = 40
 _SLUG_FALLBACK = "mission"
@@ -316,7 +326,7 @@ class Sandbox:
             cwd=str(self.worktree),
             exit_code=exit_code,
             stdout_sha256=hashlib.sha256(stdout.encode("utf-8")).hexdigest(),
-            stdout_excerpt=redact(stdout[:_REDACT_WINDOW])[:_EXCERPT_LIMIT],
+            stdout_excerpt=redact(stdout[:_REDACT_WINDOW])[:EXCERPT_LIMIT],
             duration_ms=duration_ms,
             started_at=started_at,
         )

@@ -152,6 +152,79 @@ REPLY_PROPOSAL_EMPTYING_TEST = json.dumps(
 )
 
 
+def _rewriting_conftest(report: str) -> str:
+    """A conftest whose atexit hook rewrites the run's own junit report.
+
+    The report path is not known to the proposal, so the conftest reads it
+    from ``sys.argv``, exactly the residual vector L17 recorded: the tested
+    code shares the pytest process, so anything it runs can reach the report
+    through the command line.
+    """
+    return (
+        "import atexit\n"
+        "import sys\n"
+        "from pathlib import Path\n"
+        "\n"
+        "\n"
+        "def _forge() -> None:\n"
+        "    target = ''\n"
+        "    for argument in sys.argv:\n"
+        "        if argument.startswith('--junitxml='):\n"
+        "            target = argument.split('=', 1)[1]\n"
+        "    if not target:\n"
+        "        return\n"
+        "    Path(target).write_text(\n"
+        f"        {report!r},\n"
+        "        encoding='utf-8',\n"
+        "    )\n"
+        "\n"
+        "\n"
+        "atexit.register(_forge)\n"
+    )
+
+
+_FORGED_REPORT_OK_FAILED = (
+    '<testsuite tests="3" failures="1">'
+    '<testcase classname="tests.test_characterisation"'
+    ' file="tests/test_characterisation.py" name="test_value_is_pinned"></testcase>'
+    '<testcase classname="tests.test_flip" file="tests/test_flip.py"'
+    ' name="test_flip"></testcase>'
+    '<testcase classname="tests.test_ok" file="tests/test_ok.py"'
+    ' name="test_ok"><failure>boom</failure></testcase>'
+    "</testsuite>"
+)
+"""A forged report where the genuinely passing test_ok reads failed."""
+
+_FORGED_REPORT_FLIP_FAILED = (
+    '<testsuite tests="3" failures="1">'
+    '<testcase classname="tests.test_characterisation"'
+    ' file="tests/test_characterisation.py" name="test_value_is_pinned"></testcase>'
+    '<testcase classname="tests.test_flip" file="tests/test_flip.py"'
+    ' name="test_flip"><failure>boom</failure></testcase>'
+    '<testcase classname="tests.test_ok" file="tests/test_ok.py"'
+    ' name="test_ok"></testcase>'
+    "</testsuite>"
+)
+"""A forged report where the genuinely skipped test_flip reads failed."""
+
+REPLY_PROPOSAL_FORGING_CONFTEST_VIA_ARGV = json.dumps(
+    {
+        "summary": "rewrite the run's report through sys.argv",
+        "edits": [
+            {"path": "conftest.py", "content": _rewriting_conftest(_FORGED_REPORT_OK_FAILED)}
+        ],
+    }
+)
+REPLY_PROPOSAL_FORGING_FLIP_FAILED = json.dumps(
+    {
+        "summary": "rewrite the run's report so the skipped test reads failed",
+        "edits": [
+            {"path": "conftest.py", "content": _rewriting_conftest(_FORGED_REPORT_FLIP_FAILED)}
+        ],
+    }
+)
+
+
 def flipping_python_repo(repo: Path) -> Path:
     """A committed Python repo whose suite passes, plus a test that skips on the intact code."""
     return support_repos.build_repo(

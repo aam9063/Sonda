@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field
 
+from sonda.missions.cases import CaseOutcome
+
 if TYPE_CHECKING:
     from sonda.missions import Mission
 
@@ -63,7 +65,11 @@ class MissionEvidence(BaseModel):
     ``before_report`` is the name of the net run's junit report inside the
     mission's record directory, and ``before_report_started`` the moment that
     run started, so a later process can attribute the before side of the
-    behaviour diff to the run that produced it.
+    behaviour diff to the run that produced it. ``before_verbose`` is the
+    same run's second channel, its verbose outcomes keyed by already-redacted
+    test id (I-7), and ``before_verbose_truncated`` says whether that channel
+    reached the sandbox's excerpt cap, so the rebuilt before side refuses as a
+    machine limit exactly where a first-process run would have.
     """
 
     locate_call_id: str = ""
@@ -77,6 +83,8 @@ class MissionEvidence(BaseModel):
     proposal_paths: list[str] = Field(default_factory=list[str])
     before_report: str = ""
     before_report_started: float = 0.0
+    before_verbose: dict[str, CaseOutcome] = Field(default_factory=dict[str, CaseOutcome])
+    before_verbose_truncated: bool = False
     claims: list[MissionClaimLine] = Field(default_factory=list[MissionClaimLine])
 
 

@@ -24,6 +24,7 @@ from tests.missions.conftest import (
     REPLY_LOCATE,
     REPLY_NET_GREEN,
     REPLY_NET_RED,
+    REPLY_PROPOSAL_FORGING_CONFTEST_VIA_ARGV,
     REPLY_PROPOSAL_SAFE,
 )
 
@@ -290,6 +291,42 @@ def test_the_mission_payload_carries_the_behavior_cases(
         "tests/test_characterisation.py::test_value_is_pinned",
     }
     assert body["cases"][0]["requested"] is False
+
+
+def test_a_refused_table_is_a_first_class_outcome_in_the_payload(
+    passing_repo: Path, script_llm: Callable[..., None]
+) -> None:
+    """A mission whose channels disagree carries the refusal, not an empty truth."""
+    client = _client(passing_repo)
+    payload = _start(client, script_llm)
+    script_llm([REPLY_PROPOSAL_FORGING_CONFTEST_VIA_ARGV])
+
+    approved = client.post(f"/api/missions/{payload['id']}/approve")
+
+    assert approved.status_code == 200, approved.text
+    body = approved.json()
+    assert body["cases"] == []
+    refusal = body["cases_refusal"]
+    assert refusal["side"] == "after"
+    assert refusal["reason"] in {"outcome_mismatch", "presence_mismatch"}
+    assert refusal["tests"]
+    record = json.loads(_mission_record(passing_repo, payload["id"]))
+    assert record["mission"]["cases_refusal"] == refusal
+
+
+def test_the_payload_has_no_refusal_key_without_a_refusal(
+    passing_repo: Path, script_llm: Callable[..., None]
+) -> None:
+    """An agreed table keeps the payload exactly as every existing client reads it."""
+    client = _client(passing_repo)
+    payload = _start(client, script_llm)
+    script_llm([REPLY_PROPOSAL_SAFE])
+
+    approved = client.post(f"/api/missions/{payload['id']}/approve")
+
+    assert approved.status_code == 200, approved.text
+    assert "cases_refusal" not in approved.json()
+    assert approved.json()["cases"]
 
 
 def test_approve_refuses_an_unknown_id(passing_repo: Path, script_llm: Callable[..., None]) -> None:
