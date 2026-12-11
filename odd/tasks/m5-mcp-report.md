@@ -1,0 +1,58 @@
+# M5: agentes, explicaciones e informe
+
+Feature document for milestone M5 of `BRIEF.md`. The `## Specs` quote the brief verbatim.
+
+## Specs
+
+### S1 Entregables (BRIEF.md, M5)
+
+servidor MCP, tour "Primer día", explicaciones de nodo, `sonda report` en Markdown y HTML
+autocontenido.
+
+### S2 Aceptación (BRIEF.md, M5)
+
+prueba de humo del MCP desde Claude Code y desde gentle-shell; el informe solo contiene
+afirmaciones `fresh` y marca las `inferred`.
+
+### S3 Herramientas MCP (BRIEF.md 8.2)
+
+`sonda_scan`, `sonda_ask` (devuelve evidencia, no prosa), `sonda_impact`, `sonda_trace`,
+`sonda_verify`, `sonda_mission_start`, `sonda_mission_status`. Sin herramienta de aprobación
+(I-9).
+
+### S4 Tour "Primer día" (BRIEF.md 4)
+
+Botón "Tour": cinco paradas solo con evidencia `confirmed` (puertas de entrada, dónde vive el
+estado, cómo se ejecutan los tests, la zona más caliente, quién la mantiene).
+
+### S5 Invariantes y capas aplicables (BRIEF.md 6.3, AGENTS.md 5.1)
+
+- I-7: nada que coincida con patrones de secretos sale de la máquina hacia el LLM; las
+  explicaciones de nodo se redactan antes de enviarse y se etiquetan `inferred`.
+- I-9: el servidor MCP no expone aprobación de misión; las compuertas solo las aprueba una
+  persona.
+- Capas: `cli`, `api` y `mcp` son independientes entre sí; `sonda.llm` no importa
+  `sonda.ledger`; solo `sonda/gitio/` y `sonda/sandbox/` importan `subprocess`.
+
+## Tasks
+
+| ID | Spec | Route | Commit | State |
+|---|---|---|---|---|
+| T1 | S1 S2 S5 | feat/m5-mcp-report, delegated writer | pending commit | done: `sonda report` logic in `src/sonda/report/` + `run_report` in `src/sonda/cli/report.py`; Markdown and self-contained HTML, only `fresh` claims, `inferred` marked; 9 tests in `tests/report/` and `tests/cli/test_cli_report.py` (RED observed, then GREEN); `uv run pytest` 539 passed, `uv run ruff check .` clean, `uv run pyright` 0 errors |
+| T2 | S1 S3 S5 | feat/m5-mcp-report, delegated writer | pending | pending: `sonda mcp` stdio server with the 7 tools, no approval (I-9) |
+| T3 | S1 S4 S5 | feat/m5-mcp-report, inline | pending | pending: `/api/tour` with the five confirmed-only stops |
+| T4 | S1 S5 | feat/m5-mcp-report, delegated writer | pending | pending: node explanations through the llm client, redacted, `inferred` |
+| T5 | S1 S4 | feat/m5-mcp-report, delegated writer | pending | pending: tour UI feature with the five stops and the `Shift+T` shortcut |
+| T6 | S2 | feat/m5-mcp-report, inline | pending | pending: MCP smoke test and the report fresh-only/inferred acceptance |
+
+## Log
+
+### L1
+
+Albert's authorization for M5, verbatim:
+
+> claro arranca M5. Y una cosa: puedes levantar el server para ver la UI?
+
+### L2
+
+T1 implemented by the delegated writer. Evidence: RED observed first (ImportError for `sonda.report.render_html` and `sonda.cli.report`), then GREEN (9 tests passing: `tests/report/test_report.py` for the fresh-only filter via `fresh_claims`, the `(inferred)` marking in Markdown and HTML, and the self-contained HTML; `tests/cli/test_cli_report.py` for `run_report` writing `.sonda/report.md` and `.sonda/report.html`, excluding stale claims after a mutation plus `sonda verify`, and the missing-ledger error). Checks: `uv run pytest` 539 passed, `uv run ruff check .` clean, `uv run pyright` 0 errors. Note: `ReportOutput` lives in `sonda/report/` instead of `sonda/models/` because the delegated edit surfaces did not include `src/sonda/models/`; move it there if the models contract should own it.
