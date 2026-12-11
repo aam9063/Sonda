@@ -35,6 +35,7 @@ dependencies = [
 
 [project.scripts]
 sonda = "sonda.cli:app"
+sonda-mcp = "sonda.mcp:run"
 
 [dependency-groups]
 dev = [

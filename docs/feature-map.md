@@ -66,6 +66,10 @@ mapped to code and to a reproduction path.
   step, stopping at the approval gate. `sonda mission approve <id>` and `sonda mission discard <id>` are the only way
   past that gate. Missions need a model provider, so `--no-llm` refuses instead of running half a mission. The receipt
   is written to `.sonda/missions/<id>/receipt.md` and the record to `.sonda/missions/<id>/mission.json`.
+- `sonda report [PATH]` with `--json`, `--no-llm`: render the landing report from the ledger's fresh claims into
+  `.sonda/report.md` and `.sonda/report.html`; `inferred` claims are marked, stale and missing are excluded.
+- `sonda-mcp` (a console script, not a `sonda` subcommand, because the CLI and MCP surfaces are independent): start the
+  stdio MCP server with the seven tools.
 - Code location: `src/sonda/cli/`.
 
 ## Mission record and receipt
@@ -82,6 +86,8 @@ mapped to code and to a reproduction path.
 - Bound to `127.0.0.1` only.
 - `GET /api/map`, `GET /api/claims?node=`, `POST /api/verify`.
 - `GET /api/impact`, `GET /api/trace`.
+- `GET /api/tour`: the five first-day stops, each backed only by confirmed, fresh claims.
+- `GET /api/explain?node=`: a model explanation of one node, always `inferred` (I-1).
 - `POST /api/missions` with `{"intent", "until"}`: start a mission and return it. A mission that stops during the
   request still answers 200 with its terminal state; an empty intent is 422; no configured provider is 400 and names
   `SONDA_LLM_PROVIDER` before anything is written.
@@ -176,7 +182,20 @@ mapped to code and to a reproduction path.
   the wiring), so it must never be styled like a confirmed hop; a dead end returns its reason instead
   of a partial path presented as complete.
 
-## Seed entries still pending
+## First-day tour
+- What it is (user point of view): the guided walk through five confirmed facts about a repository on the first day.
+- Sub-features: five stops (entry points, state, tests, maintainer, hottest zone), prev/next, progress counter.
+- How to reach it: the "Tour" button in the header, or `Shift+T`.
+- Keyboard shortcuts: `Shift+T` opens, Escape closes.
+- Selectors for programmatic control: `tour`, `tour-open`, `tour-stop-<id>`, `tour-prev`, `tour-next`, `tour-close`.
+- Code location: `ui/src/features/tour/`, `ui/src/api/tour.ts`.
+- Backend/API involved: `GET /api/tour`.
+- Known pitfalls: every stop's claims are confirmed and fresh by construction; the hottest stop carries no claims and
+  names the node instead, because churn is a metric.
 
-The first-day tour and the landing report arrive in M5; each lands here with its selectors in the same PR that builds
-it.
+## Node explanation
+- What it is (user point of view): a one-paragraph explanation of a node, always tagged `inferred`.
+- How to reach it: `GET /api/explain?node=<path>` (the UI surfaces it later).
+- Code location: `src/sonda/api/` (`explain_node`).
+- Backend/API involved: `GET /api/explain?node=`.
+- Known pitfalls: the prompt is redacted before it leaves (I-7); a node with no confirmed claims answers 404.
