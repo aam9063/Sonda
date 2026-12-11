@@ -45,6 +45,7 @@ from sonda.verify import VerifyReport, verify_ledger
 __all__ = [
     "DEFAULT_HOST",
     "DEFAULT_PORT",
+    "NodeExplanation",
     "TourStop",
     "VerifyResponse",
     "create_app",
@@ -111,6 +112,25 @@ class TourStop(BaseModel):
     text: str
     node_id: str = ""
     claims: list[Claim] = Field(default_factory=list[Claim])
+
+
+class NodeExplanation(BaseModel):
+    """A model explanation of one node, always ``inferred`` (I-1).
+
+    ``basis`` names the ``llm:<call_id>`` that produced it, and ``tag`` is fixed
+    to ``inferred``: a model never confirms anything.
+    """
+
+    node: str
+    text: str
+    tag: str = "inferred"
+    basis: str
+
+
+class _ExplanationAnswer(BaseModel):
+    """The validated JSON shape the model must answer for a node explanation."""
+
+    text: str
 
 
 _TOUR_CLAIM_STOPS: tuple[tuple[str, str, str, str], ...] = (
@@ -287,11 +307,38 @@ def create_app(
         repository_map, claims = current_state()
         return _tour_stops(repository_map, claims)
 
+    @app.get("/api/explain", response_model=NodeExplanation)
+    def explain_node(node: str) -> NodeExplanation:
+        _, claims = current_state()
+        node_claims = [
+            claim
+            for claim in claims
+            if claim.tag == "confirmed"
+            and claim.freshness == "fresh"
+            and any(anchor.path == node for anchor in claim.anchors)
+        ]
+        if not node_claims:
+            raise HTTPException(status_code=404, detail=f"no confirmed claims for {node}")
+        statements = "\n".join(f"- {claim.statement}" for claim in node_claims)
+        prompt = (
+            f"Explain this file of a repository:\n{node}\n\n"
+            "It has these confirmed claims:\n"
+            f"{statements}\n\n"
+            "In one short paragraph, explain what the file does and why it matters. "
+            'Answer with json: {"text": "the explanation"}'
+        )
+        answer = _llm_client().complete_structured(prompt, _ExplanationAnswer)
+        return NodeExplanation(
+            node=node,
+            text=answer.value.text,
+            basis=f"llm:{answer.call_id}",
+        )
+
     hub = _MissionHub()
     gate_lock = threading.Lock()
 
-    def _mission_llm() -> LlmClient:
-        """The model client for one mission request, built from the environment."""
+    def _llm_client() -> LlmClient:
+        """The model client for one request, built from the environment."""
         try:
             provider = provider_from_environment()
         except LlmUnavailableError as error:
@@ -314,7 +361,7 @@ def create_app(
 
     @app.post("/api/missions", response_model=Mission)
     def start_mission(payload: MissionStartRequest) -> Mission:
-        llm = _mission_llm()
+        llm = _llm_client()
         (root / _LEDGER_RELATIVE).parent.mkdir(exist_ok=True)
         with Ledger(root / _LEDGER_RELATIVE) as ledger:
             runner = MissionRunner(root, ledger=ledger, llm=llm, emit=hub.emit)
@@ -365,7 +412,7 @@ def create_app(
     @app.post("/api/missions/{mission_id}/approve", response_model=Mission)
     def approve_mission(mission_id: str) -> Mission:
         _known_mission(mission_id)
-        llm = _mission_llm()
+        llm = _llm_client()
         (root / _LEDGER_RELATIVE).parent.mkdir(exist_ok=True)
         # One gate is crossed once (I-9): every approval builds its own runner and
         # reads the record from disk, so without this lock two approvals racing the

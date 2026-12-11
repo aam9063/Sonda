@@ -41,7 +41,7 @@ estado, cómo se ejecutan los tests, la zona más caliente, quién la mantiene).
 | T1 | S1 S2 S5 | feat/m5-mcp-report, delegated writer | `fbbfe25` | done: `sonda report` logic in `src/sonda/report/` + `run_report` in `src/sonda/cli/report.py`; Markdown and self-contained HTML, only `fresh` claims, `inferred` marked; 9 tests in `tests/report/` and `tests/cli/test_cli_report.py` (RED observed, then GREEN); `uv run pytest` 539 passed, `uv run ruff check .` clean, `uv run pyright` 0 errors |
 | T2 | S1 S3 S5 | feat/m5-mcp-report, delegated writer | pending | pending: `sonda mcp` stdio server with the 7 tools, no approval (I-9) |
 | T3 | S1 S4 S5 | feat/m5-mcp-report, inline | pending | done: `/api/tour` returns the five confirmed-only stops (entry points, state, tests, maintainer, hottest zone); 3 tests in `tests/api/test_api_tour.py` |
-| T4 | S1 S5 | feat/m5-mcp-report, delegated writer | pending | pending: node explanations through the llm client, redacted, `inferred` |
+| T4 | S1 S5 | feat/m5-mcp-report, inline | pending | done: `/api/explain` returns a model explanation of one node, always `inferred` with basis `llm:<call_id>` (I-1); 3 tests in `tests/api/test_api_explain.py` |
 | T5 | S1 S4 | feat/m5-mcp-report, delegated writer | pending | pending: tour UI feature with the five stops and the `Shift+T` shortcut |
 | T6 | S2 | feat/m5-mcp-report, inline | pending | pending: MCP smoke test and the report fresh-only/inferred acceptance |
 
@@ -66,3 +66,13 @@ hottest stop names the node with the highest churn. Evidence: 3 tests in
 names a node), the 53-test API suite green; `ruff check .` clean, `pyright` 0 errors, `lint-imports`
 3 contracts kept, `check_arch.py` 31 modules ok. The command registration for `sonda report` (in
 `cli/__init__.py`) was parent-owned and landed with T1 in `fbbfe25`.
+
+### L4
+
+T4 implemented inline. `GET /api/explain?node=` returns a model explanation of one node, built from
+its confirmed, fresh claims and always tagged `inferred` with basis `llm:<call_id>` (I-1); the prompt
+is redacted by the shared llm client (I-7), and a node without confirmed claims answers 404, a
+missing provider 400. The mission llm helper was renamed `_llm_client` and reused. Evidence: 3 tests
+in `tests/api/test_api_explain.py` (inferred explanation, 404, 400 without a provider), the 56-test
+API suite green; `ruff check .` clean, `pyright` 0 errors, `lint-imports` 3 contracts kept,
+`check_arch.py` 31 modules ok.
