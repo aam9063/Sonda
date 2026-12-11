@@ -111,6 +111,7 @@ fixture.
 | T14 | S10 | feat/m4-sandbox-stderr, delegated writer | pending | done: a command whose failure is only on stderr is recorded and quoted: `Run.stderr_excerpt` (redacted like stdout, I-7), persisted through a one-shot ledger migration, and the red-net stop detail falls back to it when stdout printed nothing (I-5, I-7) |
 
 | T15 | S4 S10 | feat/m4-sandbox-offline, delegated writer | pending | done: every pnpm derived command carries `--config.verify-deps-before-run=false`, so a script run can never install dependencies or reach the network from a foreign worktree (I-4, I-5) |
+| T17 | S9 S10 S11 | feat/m4-reporter, inline | `d62bb57`, `d21ff55` | done: the durable close of F3 - a Sonda-owned pytest reporter streams each test's final outcome to the parent over a loopback socket, read during the run, and the behaviour table is refused when the junit report, the verbose stdout and the stream disagree (I-1, I-5, I-7) |
 
 ## Log
 
@@ -893,3 +894,72 @@ tests/sandbox/test_sandbox.py -q` gives 37 passed; `uv run ruff check .` gives A
 passed; `uv run ruff format --check .` gives 113 files already formatted; `uv run pyright` gives
 0 errors; `uv run lint-imports` gives 3 contracts kept; `check_arch.py` gives 30 modules ok;
 `check_text.py` gives 8 files ok.
+
+### L26
+
+F3, the durable close of L17 and L22. Albert's authorization, verbatim in its decisive part:
+
+> F3 es el cierre "durable": que la evidencia por test la produzca algo FUERA del
+> proceso probado, de forma que el código del modelo no pueda manipular ambos canales.
+> ...
+> Restricción dura: mientras el código del modelo corra dentro del proceso pytest,
+> nada es infalsificable. Lo que F3 tiene que conseguir es que forjar cueste más y
+> que cualquier inconsistencia se RECHAZE visiblemente, no que sea imposible. No
+> prometas infalsificabilidad en la UI ni en la doc.
+
+Decision approved by Albert (mechanism proposed before code, as asked): a Sonda-owned pytest
+reporter plugin loaded from outside the worktree streams each test's final outcome to the parent
+sandbox process over a loopback socket, read concurrently while the run happens, and the behaviour
+table is refused when any of the three channels (junit report, verbose stdout, the stream) disagree.
+
+Two facts were verified by execution before writing code, `[confirmed]`:
+
+- `pytest_runtest_logreport` fires once per phase (setup, call, teardown) with that phase's outcome,
+  and teardown always fires last, even after a setup error. So the reporter accumulates the worst
+  outcome per nodeid and emits exactly one line at teardown, which matches the final outcome the
+  junit report and the verbose channel record.
+- A loopback socket is the portable channel: passing a pipe fd to the child works on POSIX
+  (`pass_fds`) but not on Windows (`pass_fds` is refused, and `os.set_inheritable` plus
+  `close_fds=False` does not inherit an `os.pipe()` handle), so the stream travels over
+  `127.0.0.1:<ephemeral>` instead of a file descriptor.
+
+Residual risk, stated not hidden: the reporter runs inside the pytest process, so a hostile
+`conftest.py` that reads `SONDA_REPORT_PORT` from the environment can connect to the same socket and
+write a forged line. The parent's stream parser refuses any duplicate nodeid (a test may appear once),
+so a late forgery is a refusal, not a table; forging still requires suppressing the reporter's own
+write (monkeypatching Sonda's plugin), which is a higher cost, never an impossibility. The UI and the
+docs must keep reading the table as `inferred`, never "infalsificable".
+
+Implementation and evidence, `[confirmed]`:
+
+- Commits: `d62bb57` (the reporter stream and three-way reconcile) and `d21ff55` (two unit tests
+  pinning `parse_report_stream`: a duplicate nodeid raises `StreamForgeryError`, and a secret in a
+  test id is redacted).
+- RED observed before the stream leg was wired: with `stream=None` the forging-both probe stood as a
+  forged table of three cases (`test_ok` read failed), so `assert finished.cases == []` failed;
+  with the stream leg in, the same probe is refused as `outcome_mismatch` naming `test_ok`.
+- Checks observed by the writer: `uv run pytest -q` gives 526 passed before the two parser unit
+  tests; `tests/missions/test_behavior_cases.py -q` gives 21 passed after them; `ruff check` All
+  checks passed; `ruff format --check .` 114 files formatted; `pyright` 0 errors; `lint-imports`
+  3 contracts kept; `check_arch.py` 30 modules ok; `check_text.py` 8 files ok.
+- RDD: assessed high (agent escalation item 2, security), `reviewDue: true`. Native review lineage
+  `review-65941087005fd79e` (lenses risk, resilience, reliability) closed `approved`, authority
+  burned. Five advisory findings, all non-blocking: `R4-001` (CRITICAL, resilience) was refuted by
+  the provider refuter as a false positive (`_decode(None)` returns `""`, no crash); `R3-001`
+  (thread join timeout falls back to a refusal), `R3-002` and `R4-002` (unparseable stream lines
+  are dropped and the downstream mismatch refuses), and `R3-003` (no unit test for the stream
+  parser boundaries) are informational, the last one addressed by `d21ff55`.
+- Independent verifier (`gentle-ai-verify`, own scratch copies): all five probes PASS, no
+  blockers. Core F3 (the forging-both attack is refused as `outcome_mismatch` naming
+  `test_ok`, while the base commit shows the forged table), no false refusal on an honest
+  mission, the socket anti-race (connect-first and duplicate-injection are both refused),
+  I-7 through the stream channel, and no regression (528 passed). Two advisories, none owed
+  a correction: the junit files in the record dir hold the raw parametrized id on disk
+  (local-only, pre-existing since T10); and the connect-first residual matches L26,
+  confirming the "costlier, not impossible" claim. Three probes became durable tests in
+  `d857196`: connect-first refusal, duplicate-injection refusal, and the same-outcome
+  duplicate in the parser unit test.
+- The test and docs commits (`d21ff55`, `2e0a196`, `d857196`) were assessed separately:
+  tier medium, 62 changed lines at the first assess, `reviewDue: false` (under_budget), no
+  native review started for them; only `d62bb57` (the trust-boundary code) owed the native
+  review recorded above.

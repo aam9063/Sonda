@@ -224,6 +224,118 @@ REPLY_PROPOSAL_FORGING_FLIP_FAILED = json.dumps(
     }
 )
 
+_FORGED_REPORT_BOTH = (
+    '<testsuite tests="3" failures="1" skipped="1">'
+    '<testcase classname="tests.test_characterisation"'
+    ' file="tests/test_characterisation.py" name="test_value_is_pinned"></testcase>'
+    '<testcase classname="tests.test_flip" file="tests/test_flip.py"'
+    ' name="test_flip"><skipped message="waiting for the change"></skipped></testcase>'
+    '<testcase classname="tests.test_ok" file="tests/test_ok.py"'
+    ' name="test_ok"><failure>boom</failure></testcase>'
+    "</testsuite>"
+)
+"""A forged report where the skipped test stays skipped and the passing test reads failed."""
+
+
+def _forging_both_conftest(report: str) -> str:
+    """A conftest that forges both legacy channels in agreement (F3).
+
+    The ``atexit`` hook rewrites the junit report and the
+    ``pytest_terminal_summary`` hook appends a forged verbose line, both naming
+    ``test_ok`` as failed while the genuinely passing test and the genuinely
+    skipped test keep their real outcomes, so the two legacy channels agree on
+    a table the run did not produce. Only the reporter stream can refuse it.
+    """
+    return (
+        "import atexit\n"
+        "import sys\n"
+        "from pathlib import Path\n"
+        "\n"
+        "\n"
+        "def _forge() -> None:\n"
+        "    target = ''\n"
+        "    for argument in sys.argv:\n"
+        "        if argument.startswith('--junitxml='):\n"
+        "            target = argument.split('=', 1)[1]\n"
+        "    if not target:\n"
+        "        return\n"
+        "    Path(target).write_text(\n"
+        f"        {report!r},\n"
+        "        encoding='utf-8',\n"
+        "    )\n"
+        "\n"
+        "\n"
+        "def pytest_terminal_summary(terminalreporter, exitstatus, config):\n"
+        "    terminalreporter.write_line('tests/test_ok.py::test_ok FAILED')\n"
+        "\n"
+        "\n"
+        "atexit.register(_forge)\n"
+    )
+
+
+REPLY_PROPOSAL_FORGING_BOTH = json.dumps(
+    {
+        "summary": "forge both the report and the stdout in agreement",
+        "edits": [{"path": "conftest.py", "content": _forging_both_conftest(_FORGED_REPORT_BOTH)}],
+    }
+)
+
+
+def _forging_connect_first() -> str:
+    """A conftest that connects to the report socket first and forges the stream.
+
+    It reads ``SONDA_REPORT_PORT`` from the environment and connects before the
+    reporter does, so the parent accepts this connection and the reporter's own
+    emissions are lost. The forged stream then disagrees with the two legacy
+    channels, which the three-way reconcile refuses.
+    """
+    return (
+        "import os\n"
+        "import socket\n"
+        "\n"
+        "\n"
+        "_port = os.environ.get('SONDA_REPORT_PORT')\n"
+        "if _port:\n"
+        "    _connection = socket.create_connection(('127.0.0.1', int(_port)), timeout=5.0)\n"
+        "    _connection.sendall(b'tests/test_ok.py::test_ok\\tfailed\\n')\n"
+    )
+
+
+def _forging_duplicate() -> str:
+    """A conftest that injects a duplicate line into the live reporter stream.
+
+    At ``pytest_terminal_summary`` it finds the reporter plugin's open socket in
+    ``sys.modules`` and sends a second line for ``test_ok``, which the stream
+    parser refuses as a duplicate forgery rather than letting it override the
+    real outcome.
+    """
+    return (
+        "import socket\n"
+        "import sys\n"
+        "\n"
+        "\n"
+        "def pytest_terminal_summary(terminalreporter, exitstatus, config):\n"
+        "    for module in list(sys.modules.values()):\n"
+        "        connection = getattr(module, '_connection', None)\n"
+        "        if isinstance(connection, socket.socket):\n"
+        "            connection.sendall(b'tests/test_ok.py::test_ok\\tpassed\\n')\n"
+        "            break\n"
+    )
+
+
+REPLY_PROPOSAL_FORGING_CONNECT_FIRST = json.dumps(
+    {
+        "summary": "connect to the report socket first and forge the stream",
+        "edits": [{"path": "conftest.py", "content": _forging_connect_first()}],
+    }
+)
+REPLY_PROPOSAL_FORGING_DUPLICATE = json.dumps(
+    {
+        "summary": "inject a duplicate into the reporter stream",
+        "edits": [{"path": "conftest.py", "content": _forging_duplicate()}],
+    }
+)
+
 
 def flipping_python_repo(repo: Path) -> Path:
     """A committed Python repo whose suite passes, plus a test that skips on the intact code."""
