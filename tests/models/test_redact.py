@@ -177,3 +177,29 @@ def test_a_name_that_merely_contains_a_keyword_is_not_a_secret_name() -> None:
     text = 'token_type = "Bearer"'
 
     assert redact(text) == text
+
+
+def test_a_token_wrapped_across_lines_is_fully_redacted() -> None:
+    """A token split by a line break must not leave its continuation raw (I-7)."""
+    wrapped_github = "token: ghp_0123456789abcdef\nghijklmnopqrstuvwxyz"
+    assert "ghijklmnopqrstuvwxyz" not in redact(wrapped_github)
+    assert "[redacted:github-token]" in redact(wrapped_github)
+
+
+def test_a_key_wrapped_across_lines_is_fully_redacted() -> None:
+    wrapped = "sk-proj-0123456789ab\ncdefghijklmnop"
+    assert "cdefghijklmnop" not in redact(wrapped)
+    assert "[redacted:openai-key]" in redact(wrapped)
+
+
+def test_a_jwt_wrapped_across_lines_is_fully_redacted() -> None:
+    wrapped = (
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0\n"
+        ".dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+    )
+    assert "dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U" not in redact(wrapped)
+    assert "[redacted:jwt]" in redact(wrapped)
+
+
+def test_an_ordinary_line_break_is_not_redacted() -> None:
+    assert redact("first line\nsecond line") == "first line\nsecond line"
