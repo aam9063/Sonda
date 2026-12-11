@@ -321,6 +321,19 @@ def _shim(directory: Path, name: str) -> None:
     script.chmod(0o755)
 
 
+def _shim_printing_stderr(directory: Path, name: str, line: str, *, exit_code: int = 1) -> None:
+    """Write an executable ``name`` into ``directory`` that prints ``line`` on stderr."""
+    if os.name == "nt":
+        (directory / f"{name}.cmd").write_text(
+            f"@echo {line}>&2\r\n@exit /b {exit_code}\r\n",
+            encoding="utf-8",
+        )
+        return
+    script = directory / name
+    script.write_text(f'#!/bin/sh\necho "{line}" >&2\nexit {exit_code}\n', encoding="utf-8")
+    script.chmod(0o755)
+
+
 def test_a_command_found_on_path_runs(
     sandbox_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -368,6 +381,53 @@ def test_a_repository_cannot_shadow_an_allowlisted_command(
     assert "sonda-shadowed" in str(raised.value)
     with Ledger(tmp_path / "ledger.sqlite") as ledger:
         assert ledger.list_runs() == []
+
+
+def test_a_command_that_prints_only_to_stderr_records_its_excerpt(
+    sandbox_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failure that never touches stdout still carries what it said."""
+    shims = tmp_path / "shims"
+    shims.mkdir()
+    _shim_printing_stderr(shims, "sonda-stderr-probe", "cache directory is missing")
+    monkeypatch.setenv("PATH", f"{shims}{os.pathsep}{os.environ['PATH']}")
+    command = AllowedCommand(
+        key="stderr-probe",
+        argv=("sonda-stderr-probe",),
+        reason="a probe that fails only on stderr",
+    )
+    sandbox = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"), allowlist=[command])
+    sandbox.create(mission_id="m1", slug="stderr-probe")
+
+    run = sandbox.run(("sonda-stderr-probe",))
+
+    assert run.exit_code == 1
+    assert run.stdout_excerpt == ""
+    assert "cache directory is missing" in run.stderr_excerpt
+
+
+def test_a_secret_printed_to_stderr_is_redacted_in_its_excerpt(
+    sandbox_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing a command prints on stderr reaches the ledger raw (I-7)."""
+    shims = tmp_path / "shims"
+    shims.mkdir()
+    _shim_printing_stderr(
+        shims, "sonda-leaky-probe", "token ghp_0123456789abcdefghijklmnopqrstuvwxyz"
+    )
+    monkeypatch.setenv("PATH", f"{shims}{os.pathsep}{os.environ['PATH']}")
+    command = AllowedCommand(
+        key="leaky-probe",
+        argv=("sonda-leaky-probe",),
+        reason="a probe that prints a credential on stderr",
+    )
+    sandbox = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"), allowlist=[command])
+    sandbox.create(mission_id="m1", slug="leaky-stderr")
+
+    run = sandbox.run(("sonda-leaky-probe",))
+
+    assert "ghp_0123456789abcdefghijklmnopqrstuvwxyz" not in run.stderr_excerpt
+    assert "[redacted:github-token]" in run.stderr_excerpt
 
 
 def test_an_angular_dependency_alone_does_not_get_the_cli_command() -> None:

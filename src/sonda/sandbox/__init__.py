@@ -63,11 +63,12 @@ within the same second as the run that produced it is silently ignored and the
 suite passes against code it never loaded. A run must see the tree as it is.
 """
 _REDACT_WINDOW = EXCERPT_LIMIT
-"""How much stdout is scanned for secrets before the excerpt is taken.
+"""How much of a run's captured output is scanned for secrets before an excerpt is taken.
 
-Redacting is done on a bounded prefix instead of the whole output: no secret is
-longer than this window, and no byte past the excerpt limit is ever stored.
-The window and the excerpt limit coincide, so every stored byte was scanned.
+Redacting is done on a bounded prefix instead of the whole stream, for stdout
+and for stderr alike: no secret is longer than this window, and no byte past
+the excerpt limit is ever stored. The window and the excerpt limit coincide,
+so every stored byte was scanned.
 """
 _SLUG_LIMIT = 40
 _SLUG_FALLBACK = "mission"
@@ -314,9 +315,11 @@ class Sandbox:
             )
             exit_code = completed.returncode
             stdout = completed.stdout
+            stderr = completed.stderr
         except subprocess.TimeoutExpired as expired:
             exit_code = TIMEOUT_EXIT_CODE
             stdout = _decode(expired.stdout)
+            stderr = _decode(expired.stderr)
         except OSError as error:
             raise SandboxError(f"could not run {argv[0]}: {error}") from error
         duration_ms = int((time.monotonic() - monotonic) * 1_000)
@@ -327,6 +330,7 @@ class Sandbox:
             exit_code=exit_code,
             stdout_sha256=hashlib.sha256(stdout.encode("utf-8")).hexdigest(),
             stdout_excerpt=redact(stdout[:_REDACT_WINDOW])[:EXCERPT_LIMIT],
+            stderr_excerpt=redact(stderr[:_REDACT_WINDOW])[:EXCERPT_LIMIT],
             duration_ms=duration_ms,
             started_at=started_at,
         )
