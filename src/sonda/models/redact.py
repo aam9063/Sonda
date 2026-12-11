@@ -31,14 +31,35 @@ _DATABASE_URL = re.compile(
     r"://[^:\s/@]*:[^@\s]+@\S*",
     re.IGNORECASE,
 )
-_JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}")
+_JWT = re.compile(
+    r"\beyJ[A-Za-z0-9_-]{4,}"
+    r"(?:\.\r?\n?|\r?\n\.?)"
+    r"[A-Za-z0-9_-]{4,}"
+    r"(?:\.\r?\n?|\r?\n\.?)"
+    r"[A-Za-z0-9_-]{4,}"
+)
 _AWS_ACCESS_KEY = re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")
-_GITHUB_TOKEN = re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}")
-_GITHUB_PAT = re.compile(r"\bgithub_pat_[A-Za-z0-9_]{16,}")
-_OPENAI_KEY = re.compile(r"\bsk-[A-Za-z0-9_-]{16,}")
+_GITHUB_TOKEN = re.compile(
+    r"\bgh[pousr]_[A-Za-z0-9]{16,}"
+    r"(?:\r?\n(?=[A-Za-z0-9]+(?:\r?\n|$))[A-Za-z0-9]+)*"
+)
+_GITHUB_PAT = re.compile(
+    r"\bgithub_pat_[A-Za-z0-9_]{16,}"
+    r"(?:\r?\n(?=[A-Za-z0-9_]+(?:\r?\n|$))[A-Za-z0-9_]+)*"
+)
+_OPENAI_KEY = re.compile(
+    r"\bsk-[A-Za-z0-9_-]{16,}"
+    r"(?:\r?\n(?=[A-Za-z0-9_-]+(?:\r?\n|$))[A-Za-z0-9_-]+)*"
+)
 _GOOGLE_API_KEY = re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")
-_STRIPE_KEY = re.compile(r"\bsk_(?:live|test)_[A-Za-z0-9]{16,}\b")
-_SLACK_TOKEN = re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")
+_STRIPE_KEY = re.compile(
+    r"\bsk_(?:live|test)_[A-Za-z0-9]{16,}\b"
+    r"(?:\r?\n(?=[A-Za-z0-9]+(?:\r?\n|$))[A-Za-z0-9]+)*"
+)
+_SLACK_TOKEN = re.compile(
+    r"\bxox[abprs]-[A-Za-z0-9-]{10,}"
+    r"(?:\r?\n(?=[A-Za-z0-9-]+(?:\r?\n|$))[A-Za-z0-9-]+)*"
+)
 _BEARER = re.compile(
     # A long token may be wrapped onto the next line. A continuation line is
     # consumed only when it is entirely token characters and contains a dot,

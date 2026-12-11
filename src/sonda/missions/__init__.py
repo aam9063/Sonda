@@ -404,7 +404,8 @@ class MissionRunner:
                     name="net",
                     detail=(
                         f"{command.key} exited {run.exit_code}: the net must be green "
-                        "before any proposal (I-6)" + _printed(run.stdout_excerpt)
+                        "before any proposal (I-6)"
+                        + _printed(run.stdout_excerpt, run.stderr_excerpt)
                     ),
                 )
                 return
@@ -753,16 +754,20 @@ def _record_report_path(repo: Path, mission_id: str, name: str) -> Path | None:
     return record_dir(repo, mission_id) / name
 
 
-def _printed(excerpt: str) -> str:
-    """The first line the command printed, for a detail a human can act on.
+def _printed(*excerpts: str) -> str:
+    """The first line one of the command's streams printed, for a detail a human can act on.
 
-    The excerpt arrives already redacted from the sandbox (I-7), so quoting it
-    cannot leak a secret; a command that printed nothing adds nothing.
+    The excerpts arrive already redacted from the sandbox (I-7), so quoting
+    them cannot leak a secret. They are read in order, so stdout keeps its
+    place and stderr steps in only when stdout printed nothing: a command
+    whose whole failure lives on stderr still tells what it said. A command
+    that printed nothing anywhere adds nothing.
     """
-    for line in excerpt.splitlines():
-        stripped = line.strip()
-        if stripped:
-            return f"; it printed: {stripped}"
+    for excerpt in excerpts:
+        for line in excerpt.splitlines():
+            stripped = line.strip()
+            if stripped:
+                return f"; it printed: {stripped}"
     return ""
 
 

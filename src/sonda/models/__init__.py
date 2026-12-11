@@ -60,6 +60,7 @@ class Run(BaseModel):
     exit_code: int
     stdout_sha256: str
     stdout_excerpt: str  # secrets redacted
+    stderr_excerpt: str = ""  # secrets redacted
     duration_ms: int
     started_at: datetime
 

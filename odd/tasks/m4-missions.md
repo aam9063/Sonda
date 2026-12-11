@@ -108,6 +108,9 @@ fixture.
 | T13 | S2 | feat/m4-mission-board, delegated writer | `4780309` | done: the fixture can yield a green suite under the sandbox interpreter, trap cases intact |
 | T10c | S9 S10 | feat/m4-evidence-refusal, delegated writer | pending | done: each side of the behaviour table is built from two channels (junit report and verbose stdout) and the whole table is refused on any disagreement, with the refusal recorded next to the cases; forgery now costs keeping two channels in agreement (I-1, I-5, I-7) |
 | T10d | S9 S10 | feat/m4-evidence-refusal, delegated writer | pending | done: the sandbox excerpt holds 65 536 redacted characters so an honest suite is never refused for losing its verbose tail, and a truncated channel refuses as a machine limit, not as an accusation (I-5, I-7) |
+| T14 | S10 | feat/m4-sandbox-stderr, delegated writer | pending | done: a command whose failure is only on stderr is recorded and quoted: `Run.stderr_excerpt` (redacted like stdout, I-7), persisted through a one-shot ledger migration, and the red-net stop detail falls back to it when stdout printed nothing (I-5, I-7) |
+
+| T15 | S4 S10 | feat/m4-sandbox-offline, delegated writer | pending | done: every pnpm derived command carries `--config.verify-deps-before-run=false`, so a script run can never install dependencies or reach the network from a foreign worktree (I-4, I-5) |
 
 ## Log
 
@@ -779,3 +782,114 @@ already formatted; `uv run pyright` 0 errors; `uv run lint-imports` 3 contracts 
 Worktree note: while T10d was written, `ui/src/` files of another agent's unit appeared modified in
 the shared working tree (the exact hazard L19 recorded). They were left untouched, unstaged, and out
 of this report.
+
+### L24
+
+T14, the defect L23 made visible at CI scale: `it printed: undefined`. `subprocess.run` captured
+stderr since the first sandbox commit, but `_execute` threw it away, so a command whose failure
+lives only on stderr (pnpm, ng, node) recorded an empty excerpt and the stop detail of a net that
+failed that way quoted nothing.
+
+Four moves, each observed RED first (6 failing tests, 35 focused passing ones):
+
+- `Run.stderr_excerpt: str = ""` in `sonda.models`, default empty so every payload written before
+  the field existed still deserializes.
+- The ledger had no migration mechanism: `_connection` only ran `CREATE TABLE IF NOT EXISTS`, which
+  never adds a column to an existing table. The smallest migration was introduced in `_migrate`,
+  called once per connection: a `PRAGMA table_info(runs)` guard, then one
+  `ALTER TABLE runs ADD COLUMN stderr_excerpt TEXT NOT NULL DEFAULT ''`. A ledger written before
+  this change opens, reads, and accepts new runs; a fresh ledger is created with the column, so the
+  migration is a no-op there.
+- `_execute` stores `redact(stderr[:_REDACT_WINDOW])[:EXCERPT_LIMIT]`, byte for byte the treatment
+  `stdout_excerpt` gets (I-7). No second hash: `stdout_sha256` stays the single integrity anchor.
+- `_printed` now reads the excerpts in order, stdout first, stderr only when stdout printed nothing,
+  so the message shape (`; it printed: <line>`) is unchanged and the quoted line is already redacted
+  (I-7). Only the red-net stop quotes a run; the behavior-diff stop never did.
+
+| Probe | Setup | RED failure (observed) | GREEN (observed) |
+|---|---|---|---|
+| stderr-only run | a shim command on PATH that prints one line on stderr and exits 1 | `AttributeError: stderr_excerpt`: the field did not exist and stdout stayed the only excerpt | `exit_code 1`, `stdout_excerpt == ""`, the line inside `stderr_excerpt` |
+| secret on stderr (I-7) | the same shim printing a `ghp_` token | `AttributeError: stderr_excerpt` | `[redacted:github-token]` in the excerpt, raw token absent |
+| old ledger | a ledger file built with the pre-column `runs` schema, one row inserted by hand | `sqlite3.OperationalError: no such column: stderr_excerpt` | the run reads back with `stderr_excerpt == ""`, and a new stderr run inserts cleanly after the migration |
+| stderr-only red net | a mission whose allowlisted suite prints its failure only on stderr | the stop detail ended at `(I-6)` with nothing after it, the exact CI shape | `it printed: pnpm-err: cache directory is missing` in the step detail |
+
+Checks observed by the writer: `uv run pytest -q` 513 passed; `uv run ruff check .` all checks
+passed; `uv run ruff format --check .` 114 files already formatted; `uv run pyright` 0 errors,
+0 warnings; `uv run lint-imports` 3 contracts kept; `check_arch.py` 30 modules ok; `check_text.py`
+8 files ok.
+
+### L25
+
+The independent verifier of T14 (`8077641`) confirmed the migration preserves data, is idempotent,
+and never rewrites old rows, and that stderr redaction holds for six complete secret classes. It also
+found a gap that this unit does NOT close and must not pretend to: the shared redactor redacts a
+secret only up to a line break, so a token, key or JWT wrapped across lines stores its continuation
+fragment raw, and a wrapped JWT can come back with both halves raw. That limitation is pre-existing
+in the shared redactor (it also governs stdout since T2); the stderr capture is the first surface
+that stores stderr at all, so the gap now covers a new surface. Realistic input: wrapped tokens in
+npm and CI output.
+
+The decision: this unit ships with that limitation documented rather than blocked, because it is not
+a regression of the stderr change and the complete-secret clause holds. The fix, generalizing the
+`_BEARER` pattern's wrap-across-lines handling to the generic token, key and JWT patterns, is its own
+security unit, item 2, tracked as T16. It also improves the existing stdout path.
+
+T15, on branch `feat/m4-sandbox-offline`. The derived pnpm commands (`pnpm test`, and the Angular
+`pnpm exec ng test --watch=false`) relied on pnpm's pre-run dependency check not firing, and that
+check installs missing packages before a script: it resolves against the registry and writes
+`node_modules` and `pnpm-lock.yaml`, which is a network egress and a write from a foreign
+repository's run inside a mission (I-4, I-5).
+
+What the probes established, all by execution on this machine (pnpm 11.4.0):
+
+- On a fresh manifest with declared but absent dependencies, the default `pnpm test` ran the
+  implicit install first and the script then passed. Exit 0 with `deps present` in the output.
+- Inside a worktree nested at `.sonda/missions/<id>/worktree`, the same command installed into the
+  **main tree's** `web/node_modules` while the worktree's `web/` stayed clean. The mission's
+  command wrote outside its own worktree, which is an I-4 violation, not only an I-5 one.
+- The default is `prompt`, not a fixed install: `verifyDepsBeforeRun: prompt` is what pnpm 11.4.0
+  ships, and the setting is also overridable through `pnpm_config_verify_deps_before_run`. One
+  sandbox probe of the fixture wrote nothing anywhere while still exiting 0. So the old behavior
+  was environment dependent and not even deterministic, which is itself the argument for pinning
+  it off at the command level instead of trusting the environment.
+
+The lever: `--config.verify-deps-before-run=false`, appended to every pnpm derived command, plain
+and ng-test alike. Why this one and not the alternatives:
+
+- `--offline` is refused by `pnpm run` outright (`[ERROR] Unknown option: 'offline'`, observed),
+  and it would not stop the check from writing the store's packages either.
+- `--frozen-lockfile` is an install-time flag that still fetches missing packages, so the network
+  egress would remain.
+- Disabling the check leaves the run the declared command alone: it passes when dependencies are
+  already present (observed: a script requiring `ms` against a hand written `node_modules/ms`
+  exited 0) and fails with the command's own error when they are not (observed: `Cannot find
+  module 'ms'`, exit 1, no `node_modules` created, pnpm's `did you mean to install?` warning on
+  stderr). The flag is also accepted by `pnpm exec`, the Angular shape, with and without `-C`.
+
+Tests, all in `tests/sandbox/test_sandbox.py`:
+
+- RED before the change: the argv pin for `pnpm -C ui test` and a parametrized test over three
+  detections (root manifest, nested manifest, Angular workspace) failed because the derived argv
+  carried no lever. Four failures observed.
+- RED before the change: a worktree whose `test` script requires an absent dependency exited 0
+  with `deps present` in the excerpt, proving the implicit install had run and fetched.
+- GREEN after: 37 sandbox tests pass. The fixture run-through asserts the derived `pnpm-test`
+  exits 0 and that neither the worktree nor the main tree gains a `node_modules` or a
+  `pnpm-lock.yaml`; a run whose dependency is absent exits non-zero with the `[ELIFECYCLE]`
+  marker in the excerpt and installs nothing.
+- Honest note: the fixture run-through also passed on the old code in some runs, because the old
+  behavior was non deterministic; its RED was not reproducible on every run. The deterministic
+  RED evidence is the argv tests and the missing dependency run-through.
+
+Limits stated rather than hidden: a `Run` records stdout only, so the module-not-found detail
+(stderr) never reaches the excerpt and the test pins the lifecycle marker instead; a script the
+allowlist approves can still invoke `pnpm install` itself, which is the I-5 execution threat
+model already recorded as follow-up 2 in L6 and unchanged by this unit; the lever is a command
+line config, so a pnpm that predates the setting would ignore it, and such a version also has no
+pre-run check to disable.
+
+Checks observed by the writer: `uv run pytest -q` gives 512 passed; `uv run pytest
+tests/sandbox/test_sandbox.py -q` gives 37 passed; `uv run ruff check .` gives All checks
+passed; `uv run ruff format --check .` gives 113 files already formatted; `uv run pyright` gives
+0 errors; `uv run lint-imports` gives 3 contracts kept; `check_arch.py` gives 30 modules ok;
+`check_text.py` gives 8 files ok.

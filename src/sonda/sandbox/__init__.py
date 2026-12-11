@@ -63,15 +63,28 @@ within the same second as the run that produced it is silently ignored and the
 suite passes against code it never loaded. A run must see the tree as it is.
 """
 _REDACT_WINDOW = EXCERPT_LIMIT
-"""How much stdout is scanned for secrets before the excerpt is taken.
+"""How much of a run's captured output is scanned for secrets before an excerpt is taken.
 
-Redacting is done on a bounded prefix instead of the whole output: no secret is
-longer than this window, and no byte past the excerpt limit is ever stored.
-The window and the excerpt limit coincide, so every stored byte was scanned.
+Redacting is done on a bounded prefix instead of the whole stream, for stdout
+and for stderr alike: no secret is longer than this window, and no byte past
+the excerpt limit is ever stored. The window and the excerpt limit coincide,
+so every stored byte was scanned.
 """
 _SLUG_LIMIT = 40
 _SLUG_FALLBACK = "mission"
 _SLUG_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
+
+_NO_PNPM_INSTALL = "--config.verify-deps-before-run=false"
+"""Config that keeps a pnpm run or exec from installing anything.
+
+pnpm's pre-run dependency check installs missing packages before a script, which
+resolves against the registry and has been observed writing `node_modules` and
+`pnpm-lock.yaml`, sometimes into the main tree the worktree was cut from (I-4,
+I-5). Disabling the check leaves the run the declared command alone: it passes
+when dependencies are already present and fails with the command's own error
+when they are not. `--offline` is refused by `pnpm run` outright and
+`--frozen-lockfile` would still fetch missing packages.
+"""
 
 _MISSION_ID_ERROR = (
     "the mission id must not be empty and must be a single plain "
@@ -116,8 +129,10 @@ def derive_allowlist(detection: StackDetection) -> list[AllowedCommand]:
 
     The list is derived from manifests alone: a Python project runs its test
     suite with `pytest`, a TypeScript project with the `test` script of its
-    manifest, and an Angular project with its own test target. Nothing that
-    changes the repository's history or its remote is ever included (I-4).
+    manifest, and an Angular project with its own test target. Every pnpm
+    command carries `--config.verify-deps-before-run=false`, so a script run
+    can never install dependencies or reach the network (I-4, I-5). Nothing
+    that changes the repository's history or its remote is ever included (I-4).
     """
     commands: list[AllowedCommand] = []
     if detection.python:
@@ -133,6 +148,7 @@ def derive_allowlist(detection: StackDetection) -> list[AllowedCommand]:
             continue
         package_dir = manifest.removesuffix("package.json").rstrip("/")
         prefix: tuple[str, ...] = ("pnpm", "-C", package_dir) if package_dir else ("pnpm",)
+        pnpm = (*prefix, _NO_PNPM_INSTALL)
         # The Angular CLI exists only in an Angular workspace. A manifest that
         # merely depends on `@angular/*` has no `ng` to run, so it falls back to
         # the test script it declares.
@@ -140,7 +156,7 @@ def derive_allowlist(detection: StackDetection) -> list[AllowedCommand]:
             commands.append(
                 AllowedCommand(
                     key="ng-test",
-                    argv=(*prefix, "exec", "ng", "test", "--watch=false"),
+                    argv=(*pnpm, "exec", "ng", "test", "--watch=false"),
                     reason=f"{manifest} declares an Angular project",
                 )
             )
@@ -148,7 +164,7 @@ def derive_allowlist(detection: StackDetection) -> list[AllowedCommand]:
             commands.append(
                 AllowedCommand(
                     key="pnpm-test",
-                    argv=(*prefix, "test"),
+                    argv=(*pnpm, "test"),
                     reason=f"{manifest} has no Angular workspace, so its own script is asked",
                 )
             )
@@ -314,9 +330,11 @@ class Sandbox:
             )
             exit_code = completed.returncode
             stdout = completed.stdout
+            stderr = completed.stderr
         except subprocess.TimeoutExpired as expired:
             exit_code = TIMEOUT_EXIT_CODE
             stdout = _decode(expired.stdout)
+            stderr = _decode(expired.stderr)
         except OSError as error:
             raise SandboxError(f"could not run {argv[0]}: {error}") from error
         duration_ms = int((time.monotonic() - monotonic) * 1_000)
@@ -327,6 +345,7 @@ class Sandbox:
             exit_code=exit_code,
             stdout_sha256=hashlib.sha256(stdout.encode("utf-8")).hexdigest(),
             stdout_excerpt=redact(stdout[:_REDACT_WINDOW])[:EXCERPT_LIMIT],
+            stderr_excerpt=redact(stderr[:_REDACT_WINDOW])[:EXCERPT_LIMIT],
             duration_ms=duration_ms,
             started_at=started_at,
         )
