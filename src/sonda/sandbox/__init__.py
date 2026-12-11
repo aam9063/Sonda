@@ -139,7 +139,7 @@ def derive_allowlist(detection: StackDetection) -> list[AllowedCommand]:
                 AllowedCommand(
                     key="pnpm-test",
                     argv=(*prefix, "test"),
-                    reason=f"{manifest} declares a Node test script",
+                    reason=f"{manifest} has no Angular workspace, so its own script is asked",
                 )
             )
     return commands

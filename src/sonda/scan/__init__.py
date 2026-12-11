@@ -85,8 +85,10 @@ class StackDetection(BaseModel):
     ``python`` means a parseable ``pyproject.toml`` exists, ``angular`` means
     ``angular.json`` exists or a package manifest declares an ``@angular/*``
     dependency, and ``typescript`` means Angular, a ``typescript`` dependency
-    or any TypeScript source file. ``manifests`` lists the manifest paths that
-    were found, sorted, repository-relative.
+    or any TypeScript source file. ``angular_workspace`` is true only when
+    ``angular.json`` exists: depending on Angular is not owning its CLI, so
+    only a workspace can supply an Angular test target. ``manifests`` lists the
+    manifest paths that were found, sorted, repository-relative.
     """
 
     python: bool
