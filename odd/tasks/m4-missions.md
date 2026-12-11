@@ -686,3 +686,20 @@ earning from the board.
 
 Final state of the branch: CI green on both jobs, 497 Python tests, 140 UI tests and the twelve browser tests passing
 on the runner, and the green line of S2 asserted end to end over a real mission.
+
+### L24
+
+The last slice of the branch, `eaf9fde..61f2222` (the Angular workspace split, the platform-neutral acceptance
+assertion and this record), went through the native review as `review-6d31e4946df05e4d`: base `eaf9fde`, 7 paths,
+114 changed lines, tier **high** after the parent escalated item 3, lenses risk and reliability. **Approved**,
+authority burned, no advisory findings.
+
+Two hand-transcriptions of that lineage's opaque collect bindings were rejected as invalid JSON, consuming no
+authority, and the cycle was finished through the single-call route instead. The lesson is the one this session
+kept repeating: an opaque provider value is copied from a fresh source or driven through the route that owns it,
+never rebuilt by hand.
+
+Final state of the branch: CI green on both jobs (`scripts/check.sh` and the wheel), 497 Python tests, 140 UI tests,
+twelve browser tests, and every unit from T7b to T13 reviewed: approved, escalated or not due as recorded above.
+The stacked branch `feat/m4-evidence-refusal` (PR #21) rebases on it and waits for this one to merge, because the
+workflow only runs on pull requests to `dev`.
