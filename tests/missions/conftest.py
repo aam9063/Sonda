@@ -281,6 +281,62 @@ REPLY_PROPOSAL_FORGING_BOTH = json.dumps(
 )
 
 
+def _forging_connect_first() -> str:
+    """A conftest that connects to the report socket first and forges the stream.
+
+    It reads ``SONDA_REPORT_PORT`` from the environment and connects before the
+    reporter does, so the parent accepts this connection and the reporter's own
+    emissions are lost. The forged stream then disagrees with the two legacy
+    channels, which the three-way reconcile refuses.
+    """
+    return (
+        "import os\n"
+        "import socket\n"
+        "\n"
+        "\n"
+        "_port = os.environ.get('SONDA_REPORT_PORT')\n"
+        "if _port:\n"
+        "    _connection = socket.create_connection(('127.0.0.1', int(_port)), timeout=5.0)\n"
+        "    _connection.sendall(b'tests/test_ok.py::test_ok\\tfailed\\n')\n"
+    )
+
+
+def _forging_duplicate() -> str:
+    """A conftest that injects a duplicate line into the live reporter stream.
+
+    At ``pytest_terminal_summary`` it finds the reporter plugin's open socket in
+    ``sys.modules`` and sends a second line for ``test_ok``, which the stream
+    parser refuses as a duplicate forgery rather than letting it override the
+    real outcome.
+    """
+    return (
+        "import socket\n"
+        "import sys\n"
+        "\n"
+        "\n"
+        "def pytest_terminal_summary(terminalreporter, exitstatus, config):\n"
+        "    for module in list(sys.modules.values()):\n"
+        "        connection = getattr(module, '_connection', None)\n"
+        "        if isinstance(connection, socket.socket):\n"
+        "            connection.sendall(b'tests/test_ok.py::test_ok\\tpassed\\n')\n"
+        "            break\n"
+    )
+
+
+REPLY_PROPOSAL_FORGING_CONNECT_FIRST = json.dumps(
+    {
+        "summary": "connect to the report socket first and forge the stream",
+        "edits": [{"path": "conftest.py", "content": _forging_connect_first()}],
+    }
+)
+REPLY_PROPOSAL_FORGING_DUPLICATE = json.dumps(
+    {
+        "summary": "inject a duplicate into the reporter stream",
+        "edits": [{"path": "conftest.py", "content": _forging_duplicate()}],
+    }
+)
+
+
 def flipping_python_repo(repo: Path) -> Path:
     """A committed Python repo whose suite passes, plus a test that skips on the intact code."""
     return support_repos.build_repo(

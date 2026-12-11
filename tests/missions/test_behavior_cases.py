@@ -23,6 +23,8 @@ from tests.missions.conftest import (
     REPLY_PROPOSAL_FORGING_BOTH,
     REPLY_PROPOSAL_FORGING_CONFTEST,
     REPLY_PROPOSAL_FORGING_CONFTEST_VIA_ARGV,
+    REPLY_PROPOSAL_FORGING_CONNECT_FIRST,
+    REPLY_PROPOSAL_FORGING_DUPLICATE,
     REPLY_PROPOSAL_FORGING_FLIP_FAILED,
     REPLY_PROPOSAL_PLANTING_ONLY,
     REPLY_PROPOSAL_PLANTING_REPORT,
@@ -554,6 +556,10 @@ def test_parse_report_stream_refuses_a_duplicate_test() -> None:
     with pytest.raises(StreamForgeryError):
         parse_report_stream(text)
 
+    same_outcome = "tests/test_a.py::test_a\tpassed\ntests/test_a.py::test_a\tpassed\n"
+    with pytest.raises(StreamForgeryError):
+        parse_report_stream(same_outcome)
+
 
 def test_parse_report_stream_drops_unparseable_lines_and_redacts_ids() -> None:
     """Unparseable lines are not evidence, and a secret in an id is redacted (I-7)."""
@@ -594,4 +600,61 @@ def test_a_conftest_that_forges_both_channels_is_refused_by_the_stream(
     assert refusal is not None
     assert refusal.side == "after"
     assert refusal.reason == "outcome_mismatch"
+    assert "tests/test_ok.py::test_ok" in refusal.tests
+
+
+def test_a_conftest_that_connects_to_the_report_socket_first_cannot_replace_the_stream(
+    flipping_repo: Path,
+    ledger: Ledger,
+) -> None:
+    """A connect-first conftest replaces the accepted stream, and is refused.
+
+    The conftest reads ``SONDA_REPORT_PORT`` and connects before the reporter,
+    so the parent accepts its connection and the reporter's own emissions are
+    lost. Its forged stream disagrees with the two legacy channels, so the
+    three-way reconcile refuses instead of showing a forged table.
+    """
+    built = build_on(
+        flipping_repo,
+        ledger,
+        [REPLY_LOCATE, REPLY_NET_GREEN, REPLY_PROPOSAL_FORGING_CONNECT_FIRST],
+    )
+    mission = built.runner.start("connect to the report socket first")
+
+    finished = built.runner.approve(mission.id)
+
+    assert finished.state == "receipt"
+    assert finished.cases == []
+    refusal = finished.cases_refusal
+    assert refusal is not None
+    assert refusal.side == "after"
+    assert refusal.reason == "outcome_mismatch"
+    assert "tests/test_ok.py::test_ok" in refusal.tests
+
+
+def test_a_duplicate_injected_into_the_live_reporter_stream_refuses_as_forgery(
+    flipping_repo: Path,
+    ledger: Ledger,
+) -> None:
+    """A second line for a test in the live stream is a forgery, not an override.
+
+    The conftest finds the reporter plugin's open socket and sends a duplicate
+    ``test_ok`` line after the real one, so the stream parser raises and the
+    side refuses as ``stream_forgery`` instead of letting the later line win.
+    """
+    built = build_on(
+        flipping_repo,
+        ledger,
+        [REPLY_LOCATE, REPLY_NET_GREEN, REPLY_PROPOSAL_FORGING_DUPLICATE],
+    )
+    mission = built.runner.start("inject a duplicate into the reporter stream")
+
+    finished = built.runner.approve(mission.id)
+
+    assert finished.state == "receipt"
+    assert finished.cases == []
+    refusal = finished.cases_refusal
+    assert refusal is not None
+    assert refusal.side == "after"
+    assert refusal.reason == "stream_forgery"
     assert "tests/test_ok.py::test_ok" in refusal.tests
