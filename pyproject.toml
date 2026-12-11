@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "sonda"
+name = "sonda-cli"
 version = "0.1.0"
 description = "Local-first evidence radar for unfamiliar repositories"
 readme = "README.md"

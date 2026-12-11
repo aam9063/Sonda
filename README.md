@@ -28,9 +28,16 @@ actually run and recorded.
 
 ## Quick start
 
+The distribution is published as **`sonda-cli`**; the commands it installs are `sonda` and
+`sonda-mcp`. (The bare name `sonda` on PyPI belongs to an unrelated, abandoned package, so
+installing that name would get you the wrong tool.)
+
 ```bash
 # install (Python 3.14 + uv)
-uv tool install sonda          # or: uvx sonda ...
+uv tool install sonda-cli      # or: uvx --from sonda-cli sonda open <repo>
+
+# from a checkout, without PyPI
+uv tool install git+https://github.com/aam9063/Sonda
 
 # scan a repository
 sonda scan ~/code/some-repo

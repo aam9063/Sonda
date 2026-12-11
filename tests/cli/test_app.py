@@ -17,7 +17,7 @@ def test_version_prints_the_package_version() -> None:
     result = runner.invoke(app, ["--version"])
 
     assert result.exit_code == 0, result.output
-    assert f"sonda {importlib.metadata.version('sonda')}" in result.stdout
+    assert f"sonda {importlib.metadata.version('sonda-cli')}" in result.stdout
 
 
 def test_scan_rejects_a_bad_usage_with_exit_code_2(mini_repo: Path) -> None:
