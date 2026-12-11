@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Class strategy: the shell toggles .dark on <html> so light and dark are a
+   user choice, not only the OS preference. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-sonda-accent: #22d3ee;
   --color-sonda-warning: #f59e0b;
@@ -12,5 +16,17 @@
   *::after {
     animation-duration: 0.01ms;
     transition-duration: 0.01ms;
+  }
+}
+
+/* One sweep on first load: the radar is scanning. Ends transparent on purpose. */
+@keyframes radar-sweep {
+  from {
+    transform: rotate(0deg);
+    opacity: 0.9;
+  }
+  to {
+    transform: rotate(360deg);
+    opacity: 0;
   }
 }

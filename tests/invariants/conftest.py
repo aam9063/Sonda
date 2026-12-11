@@ -8,6 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from tests import support_repos
 
 from scripts import make_fixture
 from sonda.ledger import Ledger
@@ -114,3 +115,15 @@ def make_claim(make_anchor: Callable[..., Anchor]) -> Callable[..., Claim]:
 def ledger(tmp_path: Path) -> Iterator[Ledger]:
     with Ledger(tmp_path / "ledger.sqlite3") as opened:
         yield opened
+
+
+@pytest.fixture
+def sandbox_repo(tmp_path: Path) -> Iterator[Path]:
+    """A committed Python repository whose test suite passes."""
+    yield support_repos.passing_python_repo(tmp_path / "sandbox-repo")
+
+
+@pytest.fixture
+def slow_repo(tmp_path: Path) -> Iterator[Path]:
+    """A committed Python repository whose suite outlives a short timeout."""
+    yield support_repos.slow_python_repo(tmp_path / "slow-repo")

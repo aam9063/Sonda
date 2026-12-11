@@ -48,12 +48,12 @@ Respetar `prefers-reduced-motion`.
 |---|---|---|---|---|
 | T1 | S4 S5 | worker (api) | feat/m2-radar | FastAPI app on 127.0.0.1 with `/api/map`, `/api/claims`, `/api/verify` and the bind invariant |
 | T2 | S7 S1 | worker (api) | feat/m2-radar | `sonda open`: scan when needed, serve the API and the built UI on 127.0.0.1:7777 |
-| T3 | S6 | inline + design | pending | radar view: rings, nodes, sweep, reduced motion |
-| T4 | S1 S2 | inline | pending | evidence panel with tag and anchor, and the re-verify action |
-| T5 | S6 | inline | pending | accessible table view with keyboard navigation |
-| T6 | S1 | inline | pending | i18n ES/EN and light/dark mode |
-| T7 | S2 | inline | pending | Playwright e2e on fixture-shop |
-| T8 | S1 | inline | pending | UI bundled into the wheel |
+| T3 | S6 | worker (radar) | feat/m2-radar | radar view: rings, nodes, sweep, reduced motion |
+| T4 | S1 S2 | worker (ui) | feat/m2-radar | evidence panel with tag and anchor, and the re-verify action |
+| T5 | S6 | worker (ui) | feat/m2-radar | accessible table view with keyboard navigation |
+| T6 | S1 | worker (ui) | feat/m2-radar | i18n ES/EN and light/dark mode |
+| T7 | S2 | worker (e2e) | feat/m2-radar | Playwright e2e on fixture-shop |
+| T8 | S1 | worker (packaging) | feat/m2-radar | UI bundled into the wheel |
 
 ## Log
 
@@ -95,3 +95,94 @@ layer below `cli | mcp` and above `missions | report`, and the independence cont
 
 `uvicorn` is now a declared dependency: the worker imported it and it was only reachable through
 `mcp`, so leaving it transitive would have been a hidden dependency.
+
+### L5
+
+T3 (the radar) delegated to a bounded worker. Three deviations had to be decided, because the map
+payload does not carry everything the visual language asks for:
+
+- Size encodes import degree, not "complexity": `RepositoryMap` has no complexity metric. The brief's
+  wording stays aspirational until the graph computes one; the proxy is documented in the layout
+  module and in the legend.
+- Tests do not orbit as satellites: node data has no test-location signal. The rules emit
+  `test_location` claims, so T4 can attach orbit membership from `/api/claims` when it wires
+  freshness; until then the radar says nothing about tests rather than guessing.
+- The stale halo is a prop (`staleNodeIds`), and `/api/map` has no freshness. Wiring it from
+  `/api/claims` is T4's job; the radar itself never invents staleness.
+
+Two platform notes for later slices: the fixture generator failed once with a `PermissionError` on a
+stale git object lock (a leftover from two builds at once) and regenerates cleanly after removing
+`testdata/fixture-shop/repo`; and the component tests carry a `@vitest-environment jsdom` pragma
+because a new vitest config outside `ui/tsconfig.json` trips the ESLint project service.
+
+### L6
+
+T4, T5 and T6 delegated together because they share `App.tsx` and the two i18n files; splitting them
+would have produced three conflicting edits of the same files. All green: 70 UI tests and 280 Python
+tests, `check.sh` exit 0.
+
+The gap L5 recorded is closed: the shell now fetches `/api/claims` once, derives the stale node ids
+from the anchor paths and feeds them to the radar, so a stale node finally shows its dashed halo in
+the live app. The shell also supplies the map to both views, which is why `Radar` gained an optional
+`map` prop: `undefined` keeps its own fetch path for tests that mount it alone.
+
+Two decisions worth writing down:
+
+- `ui/src/App.test.ts` sits next to `App.tsx`. The worker flagged it because only `App.tsx` was
+  listed, but a test beside the file it covers is the repository convention and the composition it
+  verifies (view toggle, theme persistence, stale wiring) has no other home. Ratified.
+- Features cannot import each other (the ESLint zones), so `table-view` declares its own node type
+  and both features declare their `onSelect` locally; the shell, which may import features, composes
+  them. `radar/index.ts` re-exports the map parser so the shell shares one parsing path.
+
+Known, accepted for M2: a stored light theme can flash dark for one frame because `index.html` has no
+inline theme script, and a failure of the all-claims request is silent (no halos). Both belong to the
+polish pass after T7 proves the flow end to end.
+
+### L7
+
+T7 delegated. Six Playwright tests now prove every clause of the milestone's acceptance line through
+the Feature Map selectors: rings and nodes, a node's claims with tag and anchor, re-verify reporting
+freshness, re-verify flipping a node to stale with its dashed halo after an anchored line changes,
+reduced motion removing the sweep while the nodes still render, and the table listing one row per
+node with selection opening the panel.
+
+Two real defects surfaced while making it repeatable, and both were worth the detour:
+
+- The end-to-end reset could not be "scan again": `run_scan` never resets the freshness of a claim id
+  it already knows, which is I-3 doing its job. The repeatable reset is the deterministic fixture
+  generator.
+- That generator could not rebuild over an existing fixture on Windows, because git writes its object
+  files read-only and `shutil.rmtree` refuses to delete them. This is the same `PermissionError` an
+  earlier slice recorded as a "stale lock": it was a defect, not a race. `build` now passes a
+  `onexc` handler that clears the read-only bit, and the generator runs twice in a row cleanly.
+
+Two smaller cleanups: `ui/index.html` declares an empty icon so Chromium stops logging a favicon 404,
+which let the spec drop its console-error filter, and `sonda open --ui-dir` serves a development build
+so the end-to-end stack never depends on packaging.
+
+The CI job gained fixture build, Chromium install and the e2e run; those steps are mirrored from a
+locally verified sequence but have not yet executed on GitHub Actions.
+
+### L8
+
+T8 closes M2. A hatchling build hook forces `ui/dist` into the wheel at `sonda/api/static/`, which is
+the path `sonda.api` already resolves beside its module, and it runs `pnpm -C ui build` only when the
+build is missing or older than `ui/src`. Without pnpm it stays quiet when a build exists and otherwise
+fails naming the prerequisite. Editable installs never touch Node, pinned by a test, because
+`uv sync` is a developer loop and must not depend on the UI toolchain.
+
+Proof, not a unit test alone: `uv build --wheel` produces `sonda/api/static/index.html` plus its
+assets, and CI gained a `wheel-ui` job that lists the built wheel and fails when the UI is missing.
+Local evidence at the time of writing: 33 files in the wheel, `index.html` 428 bytes, and
+`unzip -p` showing the real `<!doctype html>` document.
+
+`hatch_build.py` is packaging glue at the repository root: it never ships inside the wheel, it is the
+only place allowed to call `pnpm`, and it is outside `scripts/check_arch.py`'s scope by construction
+because that check scans `src/sonda`. It is typed and ruff-checked but out of pyright's include list,
+since hatchling only exists in the build isolation environment; the CI wheel job is its real
+integration test.
+
+M2 is complete: API, `sonda open`, radar, evidence panel with re-verify, table view, themes, i18n,
+Playwright acceptance on `fixture-shop` and the UI inside the wheel. M3 (impact and flight trace)
+stays blocked until Albert authorizes it, per the pattern established in `BRIEF.md` 14.

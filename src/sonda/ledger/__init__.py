@@ -246,6 +246,25 @@ class Ledger:
                 claims.append(claim)
         return claims
 
+    def list_runs(self) -> list[Run]:
+        """Return every recorded command run in insertion order."""
+        return [
+            Run(
+                id=row[0],
+                argv=json.loads(row[1]),
+                cwd=row[2],
+                exit_code=row[3],
+                stdout_sha256=row[4],
+                stdout_excerpt=row[5],
+                duration_ms=row[6],
+                started_at=datetime.fromisoformat(row[7]),
+            )
+            for row in self._connection().execute(
+                "SELECT id, argv, cwd, exit_code, stdout_sha256, stdout_excerpt, "
+                "duration_ms, started_at FROM runs ORDER BY rowid"
+            )
+        ]
+
     def set_freshness(self, claim_id: str, freshness: str) -> None:
         if freshness not in _FRESHNESS_VALUES:
             message = f"invalid freshness {freshness!r}: must be fresh, stale or missing"

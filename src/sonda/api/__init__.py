@@ -1,36 +1,48 @@
 """Local FastAPI surface bound to 127.0.0.1.
 
-Read-only in M2 except ``POST /api/verify``, which persists only the freshness
-of the ledger's claims. A ``GET`` never writes: the map is served from
-``map.json`` when it matches the repository's current HEAD, otherwise it is
-rebuilt in memory from the ledger or the scan rules. Nothing here imports or
-executes code from the scanned repository.
+Read-only except ``POST /api/verify``, which persists only the freshness of the
+ledger's claims, and the mission surfaces: ``POST /api/missions`` walks a
+mission up to its ``until`` target or approval gate, ``GET
+/api/missions/{id}/events`` streams every transition as it happens, and
+``POST /api/missions/{id}/approve`` is the one human gate (I-9) and
+``POST /api/missions/{id}/discard`` is the way out of a mission without a
+model. A ``GET``
+never writes: the map is served from ``map.json`` when it matches the
+repository's current HEAD, otherwise it is rebuilt in memory from the ledger or
+the scan rules. Nothing here imports or executes code from the scanned
+repository.
 """
 
 from __future__ import annotations
 
 import ipaddress
+import os
 import threading
 from collections import Counter
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from sonda import gitio
 from sonda.graph import RepositoryMap, build_map
 from sonda.history import analyze_history
+from sonda.impact import ImpactReport, impact_of
 from sonda.ledger import Ledger
+from sonda.llm import MODEL_VARIABLE, LlmClient, LlmUnavailableError, provider_from_environment
+from sonda.missions import Mission, MissionError, MissionEvent, MissionRunner, MissionUntil
 from sonda.models import Claim, Freshness
 from sonda.scan import scan_repository
 from sonda.scan.rules import find_claims
+from sonda.trace import TracePath, trace_path
 from sonda.verify import VerifyReport, verify_ledger
 
-__all__ = ["DEFAULT_HOST", "DEFAULT_PORT", "VerifyResponse", "create_app"]
+__all__ = ["DEFAULT_HOST", "DEFAULT_PORT", "VerifyResponse", "create_app", "resolve_static_dir"]
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 7777
@@ -40,6 +52,9 @@ _MAP_RELATIVE = Path(".sonda") / "map.json"
 _FRESHNESS_ORDER: tuple[Freshness, ...] = ("fresh", "stale", "missing")
 _LOOPBACK_HOSTNAMES = frozenset({"localhost"})
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
+_DEFAULT_MODEL = "gpt-4o-mini"
+_STREAM_POLL_S = 0.1
+_STREAM_GRACE_S = 0.05
 
 _FALLBACK_PAGE = """<!doctype html>
 <html lang="en">
@@ -57,6 +72,13 @@ _FALLBACK_PAGE = """<!doctype html>
 """
 
 
+class MissionStartRequest(BaseModel):
+    """The body of ``POST /api/missions``: one intent and how far the mission may run."""
+
+    intent: str = Field(min_length=1)
+    until: MissionUntil = "receipt"
+
+
 class VerifyResponse(BaseModel):
     """The verification report plus one count per freshness value.
 
@@ -69,11 +91,57 @@ class VerifyResponse(BaseModel):
     freshness_counts: dict[Freshness, int] = Field(default_factory=dict[Freshness, int])
 
 
-def create_app(repo: Path, *, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> FastAPI:
+def _mission_settled(mission: Mission) -> bool:
+    """True when no step is running or waiting, so the mission emits no more events unasked."""
+    return not any(step.state in ("running", "waiting_approval") for step in mission.steps)
+
+
+class _MissionHub:
+    """The events emitted by this app's missions, shared with the SSE stream.
+
+    The runner emits synchronously from the request that walks the mission, so
+    the hub appends under one lock and wakes every waiting stream. A mission is
+    marked settled only when the request that walked it returns, which is after
+    its last emission: a stream never closes ahead of an event.
+    """
+
+    def __init__(self) -> None:
+        self._condition = threading.Condition()
+        self._events: dict[str, list[MissionEvent]] = {}
+        self._settled: set[str] = set()
+
+    def emit(self, event: MissionEvent) -> None:
+        with self._condition:
+            self._events.setdefault(event.mission_id, []).append(event)
+            self._condition.notify_all()
+
+    def attach(self, mission: Mission) -> None:
+        """Record what the request that walked the mission returned, settled or not."""
+        with self._condition:
+            if _mission_settled(mission):
+                self._settled.add(mission.id)
+            self._condition.notify_all()
+
+    def snapshot(self, mission_id: str) -> tuple[list[MissionEvent], bool]:
+        """The events emitted so far, and whether the mission emits no more."""
+        with self._condition:
+            return list(self._events.get(mission_id, [])), mission_id in self._settled
+
+    def wait(self, timeout: float) -> None:
+        with self._condition:
+            self._condition.wait(timeout)
+
+
+def create_app(
+    repo: Path, *, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, ui_dir: Path | None = None
+) -> FastAPI:
     """Build the API application for ``repo`` on a loopback ``host`` and ``port``.
 
-    Raises ``ValueError`` when ``host`` is not a loopback address or ``repo``
-    is not a git repository; the local API never binds a non-loopback host.
+    ``ui_dir`` serves that directory as the UI instead of the packaged static
+    files, for development and the e2e suite. Raises ``ValueError`` when
+    ``host`` is not a loopback address, ``repo`` is not a git repository, or
+    ``ui_dir`` is set but has no ``index.html``; the local API never binds a
+    non-loopback host.
     """
     _require_loopback(host)
     root = Path(repo).resolve()
@@ -133,8 +201,125 @@ def create_app(repo: Path, *, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT
             freshness_counts={freshness: counts[freshness] for freshness in _FRESHNESS_ORDER},
         )
 
-    if _static_index().is_file():
-        app.mount("/", StaticFiles(directory=_static_index().parent, html=True), name="ui")
+    @app.get("/api/impact", response_model=ImpactReport)
+    def get_impact(target: str) -> ImpactReport:
+        repository_map, _ = current_state()
+        return impact_of(repository_map, target)
+
+    @app.get("/api/trace", response_model=TracePath)
+    def get_trace(entry: str) -> TracePath:
+        repository_map, claims = current_state()
+        return trace_path(root, repository_map, entry, claims=claims)
+
+    hub = _MissionHub()
+    gate_lock = threading.Lock()
+
+    def _mission_llm() -> LlmClient:
+        """The model client for one mission request, built from the environment."""
+        try:
+            provider = provider_from_environment()
+        except LlmUnavailableError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        return LlmClient(provider=provider, model=os.environ.get(MODEL_VARIABLE, _DEFAULT_MODEL))
+
+    def _mission_reader() -> MissionRunner:
+        """A runner for reads only: its ledger stays unopened, so a GET writes nothing."""
+        return MissionRunner(root, ledger=Ledger(root / _LEDGER_RELATIVE), llm=None, emit=None)
+
+    def _known_mission(mission_id: str) -> Mission:
+        """The mission record, or 404 when no such mission exists."""
+        try:
+            known = _mission_reader().get(mission_id)
+        except MissionError as error:
+            raise HTTPException(status_code=500, detail=str(error)) from error
+        if known is None:
+            raise HTTPException(status_code=404, detail=f"unknown mission {mission_id}")
+        return known
+
+    @app.post("/api/missions", response_model=Mission)
+    def start_mission(payload: MissionStartRequest) -> Mission:
+        llm = _mission_llm()
+        (root / _LEDGER_RELATIVE).parent.mkdir(exist_ok=True)
+        with Ledger(root / _LEDGER_RELATIVE) as ledger:
+            runner = MissionRunner(root, ledger=ledger, llm=llm, emit=hub.emit)
+            mission = runner.start(payload.intent, until=payload.until)
+        hub.attach(mission)
+        return mission
+
+    @app.get("/api/missions/{mission_id}/events")
+    def stream_mission_events(mission_id: str) -> StreamingResponse:
+        _known_mission(mission_id)
+        reader = _mission_reader()
+
+        def settled_on_disk() -> bool:
+            """Whether a mission this app never walked has already finished."""
+            try:
+                mission = reader.get(mission_id)
+            except MissionError:
+                return True
+            return mission is not None and _mission_settled(mission)
+
+        def generate() -> Iterator[str]:
+            index = 0
+            while True:
+                events, settled = hub.snapshot(mission_id)
+                for event in events[index:]:
+                    index += 1
+                    yield f"data: {event.model_dump_json()}\n\n"
+                if settled:
+                    return
+                if settled_on_disk():
+                    # The runner persists a transition before it emits it, so a
+                    # just-finished mission may hold one unappended event.
+                    hub.wait(_STREAM_GRACE_S)
+                    events, settled = hub.snapshot(mission_id)
+                    for event in events[index:]:
+                        index += 1
+                        yield f"data: {event.model_dump_json()}\n\n"
+                    if settled or settled_on_disk():
+                        return
+                # The poll is bounded and every iteration yields at least one
+                # line, so a disconnecting client can cancel the stream and no
+                # next() call blocks forever.
+                hub.wait(_STREAM_POLL_S)
+                yield ": keepalive\n\n"
+
+        return StreamingResponse(generate(), media_type="text/event-stream")
+
+    @app.post("/api/missions/{mission_id}/approve", response_model=Mission)
+    def approve_mission(mission_id: str) -> Mission:
+        _known_mission(mission_id)
+        llm = _mission_llm()
+        (root / _LEDGER_RELATIVE).parent.mkdir(exist_ok=True)
+        # One gate is crossed once (I-9): every approval builds its own runner and
+        # reads the record from disk, so without this lock two approvals racing the
+        # same mission both find the gate open and both walk the proposal.
+        with gate_lock, Ledger(root / _LEDGER_RELATIVE) as ledger:
+            runner = MissionRunner(root, ledger=ledger, llm=llm, emit=hub.emit)
+            try:
+                mission = runner.approve(mission_id)
+            except MissionError as error:
+                raise HTTPException(status_code=409, detail=str(error)) from error
+        hub.attach(mission)
+        return mission
+
+    @app.post("/api/missions/{mission_id}/discard", response_model=Mission)
+    def discard_mission(mission_id: str) -> Mission:
+        _known_mission(mission_id)
+        # A mission is left without a model: backing out must never depend on a
+        # provider being configured, and discard asks the model nothing.
+        with gate_lock, Ledger(root / _LEDGER_RELATIVE) as ledger:
+            runner = MissionRunner(root, ledger=ledger, llm=None, emit=hub.emit)
+            try:
+                mission = runner.discard(mission_id)
+            except MissionError as error:
+                raise HTTPException(status_code=409, detail=str(error)) from error
+        hub.attach(mission)
+        return mission
+
+    static_dir = resolve_static_dir(ui_dir)
+    if static_dir is not None:
+        app.mount("/", StaticFiles(directory=static_dir, html=True), name="ui")
     else:
 
         @app.get("/", include_in_schema=False, response_class=HTMLResponse)
@@ -142,6 +327,21 @@ def create_app(repo: Path, *, host: str = DEFAULT_HOST, port: int = DEFAULT_PORT
             return HTMLResponse(_FALLBACK_PAGE)
 
     return app
+
+
+def resolve_static_dir(ui_dir: Path | None) -> Path | None:
+    """Return the directory served as the UI: the explicit one, else the packaged one.
+
+    An explicit ``ui_dir`` must contain ``index.html``; otherwise the API would
+    silently fall back to the placeholder page while a developer believes the
+    UI is being served.
+    """
+    if ui_dir is None:
+        return _STATIC_DIR if _static_index().is_file() else None
+    resolved = Path(ui_dir).resolve()
+    if not (resolved / "index.html").is_file():
+        raise ValueError(f"the UI directory {resolved.as_posix()} has no index.html")
+    return resolved
 
 
 def _require_loopback(host: str) -> None:
