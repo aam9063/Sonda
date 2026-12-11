@@ -38,9 +38,9 @@ estado, cómo se ejecutan los tests, la zona más caliente, quién la mantiene).
 
 | ID | Spec | Route | Commit | State |
 |---|---|---|---|---|
-| T1 | S1 S2 S5 | feat/m5-mcp-report, delegated writer | pending commit | done: `sonda report` logic in `src/sonda/report/` + `run_report` in `src/sonda/cli/report.py`; Markdown and self-contained HTML, only `fresh` claims, `inferred` marked; 9 tests in `tests/report/` and `tests/cli/test_cli_report.py` (RED observed, then GREEN); `uv run pytest` 539 passed, `uv run ruff check .` clean, `uv run pyright` 0 errors |
+| T1 | S1 S2 S5 | feat/m5-mcp-report, delegated writer | `fbbfe25` | done: `sonda report` logic in `src/sonda/report/` + `run_report` in `src/sonda/cli/report.py`; Markdown and self-contained HTML, only `fresh` claims, `inferred` marked; 9 tests in `tests/report/` and `tests/cli/test_cli_report.py` (RED observed, then GREEN); `uv run pytest` 539 passed, `uv run ruff check .` clean, `uv run pyright` 0 errors |
 | T2 | S1 S3 S5 | feat/m5-mcp-report, delegated writer | pending | pending: `sonda mcp` stdio server with the 7 tools, no approval (I-9) |
-| T3 | S1 S4 S5 | feat/m5-mcp-report, inline | pending | pending: `/api/tour` with the five confirmed-only stops |
+| T3 | S1 S4 S5 | feat/m5-mcp-report, inline | pending | done: `/api/tour` returns the five confirmed-only stops (entry points, state, tests, maintainer, hottest zone); 3 tests in `tests/api/test_api_tour.py` |
 | T4 | S1 S5 | feat/m5-mcp-report, delegated writer | pending | pending: node explanations through the llm client, redacted, `inferred` |
 | T5 | S1 S4 | feat/m5-mcp-report, delegated writer | pending | pending: tour UI feature with the five stops and the `Shift+T` shortcut |
 | T6 | S2 | feat/m5-mcp-report, inline | pending | pending: MCP smoke test and the report fresh-only/inferred acceptance |
@@ -56,3 +56,13 @@ Albert's authorization for M5, verbatim:
 ### L2
 
 T1 implemented by the delegated writer. Evidence: RED observed first (ImportError for `sonda.report.render_html` and `sonda.cli.report`), then GREEN (9 tests passing: `tests/report/test_report.py` for the fresh-only filter via `fresh_claims`, the `(inferred)` marking in Markdown and HTML, and the self-contained HTML; `tests/cli/test_cli_report.py` for `run_report` writing `.sonda/report.md` and `.sonda/report.html`, excluding stale claims after a mutation plus `sonda verify`, and the missing-ledger error). Checks: `uv run pytest` 539 passed, `uv run ruff check .` clean, `uv run pyright` 0 errors. Note: `ReportOutput` lives in `sonda/report/` instead of `sonda/models/` because the delegated edit surfaces did not include `src/sonda/models/`; move it there if the models contract should own it.
+
+### L3
+
+T3 implemented inline. `/api/tour` returns five `TourStop`s in order (`entry-points`, `state`,
+`tests`, `maintainer`, `hottest`); the four claim stops carry only confirmed, fresh claims, and the
+hottest stop names the node with the highest churn. Evidence: 3 tests in
+`tests/api/test_api_tour.py` (the five stops in order, every claim confirmed+fresh, the hottest stop
+names a node), the 53-test API suite green; `ruff check .` clean, `pyright` 0 errors, `lint-imports`
+3 contracts kept, `check_arch.py` 31 modules ok. The command registration for `sonda report` (in
+`cli/__init__.py`) was parent-owned and landed with T1 in `fbbfe25`.
