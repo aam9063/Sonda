@@ -1,0 +1,81 @@
+# Ground truth for the entry points of this repository, written by hand with a
+# source citation for every row. Verified 2026-12-11.
+entry_points:
+  - file: backend/app/api/routes/items.py
+    statement: FastAPI route PUT /items/{id}
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/items.py#L75
+  - file: backend/app/api/routes/login.py
+    statement: FastAPI route POST /password-recovery-html-content/{email}
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/login.py#L100
+  - file: backend/app/api/routes/users.py
+    statement: FastAPI route GET /users/{user_id}
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/users.py#L162
+  - file: scripts/prepare_release.py
+    statement: CLI command prepare
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/scripts/prepare_release.py#L103
+  - file: backend/app/api/routes/users.py
+    statement: FastAPI route GET /users/
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/users.py#L32
+  - file: backend/app/api/routes/users.py
+    statement: FastAPI route POST /users/
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/users.py#L54
+  - file: backend/app/api/routes/login.py
+    statement: FastAPI route POST /login/access-token
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/login.py#L23
+  - file: backend/app/api/routes/items.py
+    statement: FastAPI route DELETE /items/{id}
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/items.py#L99
+  - file: backend/app/api/routes/login.py
+    statement: FastAPI route POST /login/test-token
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/login.py#L45
+  - file: backend/app/api/routes/items.py
+    statement: FastAPI route POST /items/
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/items.py#L61
+  - file: backend/app/api/routes/login.py
+    statement: FastAPI route POST /password-recovery/{email}
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/login.py#L53
+  - file: backend/app/api/routes/users.py
+    statement: FastAPI route PATCH /users/me/password
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/users.py#L103
+  - file: backend/app/api/routes/users.py
+    statement: FastAPI route DELETE /users/me
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/users.py#L132
+  - file: scripts/prepare_release.py
+    statement: CLI command current_version
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/scripts/prepare_release.py#L133
+  - file: backend/app/api/routes/users.py
+    statement: FastAPI route POST /users/signup
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/users.py#L146
+  - file: backend/app/api/routes/users.py
+    statement: FastAPI route PATCH /users/{user_id}
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/users.py#L182
+  - file: backend/app/api/routes/users.py
+    statement: FastAPI route GET /users/me
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/users.py#L124
+  - file: backend/app/api/routes/private.py
+    statement: FastAPI route POST /private/users/
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/private.py#L23
+  - file: backend/app/api/routes/users.py
+    statement: FastAPI route PATCH /users/me
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/users.py#L81
+  - file: backend/app/api/routes/utils.py
+    statement: FastAPI route POST /utils/test-email/
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/utils.py#L11
+  - file: backend/app/api/routes/users.py
+    statement: FastAPI route DELETE /users/{user_id}
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/users.py#L214
+  - file: backend/app/api/routes/utils.py
+    statement: FastAPI route GET /utils/health-check/
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/utils.py#L29
+  - file: backend/app/api/routes/items.py
+    statement: FastAPI route GET /items/{id}
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/items.py#L48
+  - file: backend/app/api/routes/items.py
+    statement: FastAPI route GET /items/
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/items.py#L13
+  - file: scripts/prepare_release.py
+    statement: CLI command release_notes
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/scripts/prepare_release.py#L153
+  - file: backend/app/api/routes/login.py
+    statement: FastAPI route POST /reset-password/
+    source: https://github.com/fastapi/full-stack-fastapi-template/blob/a79cf1cd4c4b3884b24a9361844726736ae423fb/backend/app/api/routes/login.py#L77

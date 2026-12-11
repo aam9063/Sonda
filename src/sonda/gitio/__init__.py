@@ -20,6 +20,7 @@ __all__ = [
     "GitError",
     "add_worktree",
     "changed_paths",
+    "clone_repository",
     "current_branch",
     "head_commit",
     "is_git_repository",
@@ -52,6 +53,26 @@ def _run_git(repo: Path, *args: str) -> str:
         stderr = completed.stderr.strip()
         raise GitError(f"git {args[0]} failed: {stderr}")
     return completed.stdout
+
+
+def clone_repository(url: str, destination: Path, *, commit: str) -> None:
+    """Clone ``url`` into ``destination`` and check out the pinned ``commit``.
+
+    The clone uses ``--no-checkout`` and then checks out the pinned commit, so
+    a URL that cannot deliver that commit fails here instead of leaving a
+    wrong checkout behind. The caller is responsible for not reusing an
+    existing ``destination``: when it exists the clone refuses to overwrite it.
+    """
+    if destination.exists():
+        raise GitError(f"clone destination already exists: {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    _run_git(Path("."), "clone", "--quiet", "--no-checkout", url, str(destination))
+    try:
+        _run_git(destination, "checkout", "--quiet", "--detach", commit)
+    except GitError:
+        raise GitError(
+            f"pinned commit {commit} not found in {url}; refusing to measure the wrong checkout"
+        ) from None
 
 
 def is_git_repository(repo: Path) -> bool:
