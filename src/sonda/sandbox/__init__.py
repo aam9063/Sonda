@@ -74,6 +74,18 @@ _SLUG_LIMIT = 40
 _SLUG_FALLBACK = "mission"
 _SLUG_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
 
+_NO_PNPM_INSTALL = "--config.verify-deps-before-run=false"
+"""Config that keeps a pnpm run or exec from installing anything.
+
+pnpm's pre-run dependency check installs missing packages before a script, which
+resolves against the registry and has been observed writing `node_modules` and
+`pnpm-lock.yaml`, sometimes into the main tree the worktree was cut from (I-4,
+I-5). Disabling the check leaves the run the declared command alone: it passes
+when dependencies are already present and fails with the command's own error
+when they are not. `--offline` is refused by `pnpm run` outright and
+`--frozen-lockfile` would still fetch missing packages.
+"""
+
 _MISSION_ID_ERROR = (
     "the mission id must not be empty and must be a single plain "
     "path segment: no path separators and no '..'"
@@ -117,8 +129,10 @@ def derive_allowlist(detection: StackDetection) -> list[AllowedCommand]:
 
     The list is derived from manifests alone: a Python project runs its test
     suite with `pytest`, a TypeScript project with the `test` script of its
-    manifest, and an Angular project with its own test target. Nothing that
-    changes the repository's history or its remote is ever included (I-4).
+    manifest, and an Angular project with its own test target. Every pnpm
+    command carries `--config.verify-deps-before-run=false`, so a script run
+    can never install dependencies or reach the network (I-4, I-5). Nothing
+    that changes the repository's history or its remote is ever included (I-4).
     """
     commands: list[AllowedCommand] = []
     if detection.python:
@@ -134,6 +148,7 @@ def derive_allowlist(detection: StackDetection) -> list[AllowedCommand]:
             continue
         package_dir = manifest.removesuffix("package.json").rstrip("/")
         prefix: tuple[str, ...] = ("pnpm", "-C", package_dir) if package_dir else ("pnpm",)
+        pnpm = (*prefix, _NO_PNPM_INSTALL)
         # The Angular CLI exists only in an Angular workspace. A manifest that
         # merely depends on `@angular/*` has no `ng` to run, so it falls back to
         # the test script it declares.
@@ -141,7 +156,7 @@ def derive_allowlist(detection: StackDetection) -> list[AllowedCommand]:
             commands.append(
                 AllowedCommand(
                     key="ng-test",
-                    argv=(*prefix, "exec", "ng", "test", "--watch=false"),
+                    argv=(*pnpm, "exec", "ng", "test", "--watch=false"),
                     reason=f"{manifest} declares an Angular project",
                 )
             )
@@ -149,7 +164,7 @@ def derive_allowlist(detection: StackDetection) -> list[AllowedCommand]:
             commands.append(
                 AllowedCommand(
                     key="pnpm-test",
-                    argv=(*prefix, "test"),
+                    argv=(*pnpm, "test"),
                     reason=f"{manifest} has no Angular workspace, so its own script is asked",
                 )
             )
