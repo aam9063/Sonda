@@ -210,3 +210,22 @@ def test_a_token_wrapped_with_crlf_is_fully_redacted() -> None:
     wrapped = "token: ghp_0123456789abcdef\r\nghijklmnopqrstuvwxyz"
     assert "ghijklmnopqrstuvwxyz" not in redact(wrapped)
     assert "[redacted:github-token]" in redact(wrapped)
+
+
+def test_a_token_followed_by_a_short_code_keeps_the_next_line() -> None:
+    """A line that is not entirely the token's alphabet is not swallowed."""
+    redacted = redact("ghp_0123456789abcdefghijklmn\n200 OK")
+    assert "200 OK" in redacted
+    assert "[redacted:github-token]" in redacted
+
+
+def test_a_token_split_right_after_the_prefix_is_a_known_residual() -> None:
+    """A token broken before any 16-char run is a documented blind spot.
+
+    The pattern needs at least 16 characters before the break to recognize the
+    token, so a split immediately after the prefix leaves both fragments raw.
+    This test pins the current behavior so a future fix flips it deliberately,
+    not accidentally.
+    """
+    split_at_prefix = "ghp_\n0123456789abcdef"
+    assert "0123456789abcdef" in redact(split_at_prefix)
