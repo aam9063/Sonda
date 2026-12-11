@@ -1,7 +1,7 @@
 # Sonda
 
 <p align="center">
-  <img src="docs/demo.gif" alt="Sonda: from an unfamiliar repository to a first safe change" width="840" />
+  <img src="design\demo-video\renders\sonda-demo.gif" alt="Sonda: from an unfamiliar repository to a first safe change" width="840" />
 </p>
 
 Sonda takes an engineer from an unfamiliar repository to a first safe change, and shows that
