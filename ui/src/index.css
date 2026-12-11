@@ -1,3 +1,4 @@
+@import "@fontsource-variable/inter";
 @import "tailwindcss";
 
 /* Class strategy: the shell toggles .dark on <html> so light and dark are a
@@ -5,9 +6,26 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-sonda-accent: #22d3ee;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-sonda-accent: #00a896;
+  --color-sonda-on-accent: #05201c;
+  --color-sonda-bg: #0a0908;
+  --color-sonda-surface: #22333b;
+  --color-sonda-line: #3b4d57;
+  --color-sonda-muted: #92a8a3;
   --color-sonda-warning: #f59e0b;
   --color-sonda-unrequested: #ef4444;
+  --color-sonda-green-50: #e6f7f4;
+  --color-sonda-green-100: #c9eee6;
+  --color-sonda-green-200: #9fe3d6;
+  --color-sonda-green-300: #16d2bd;
+  --color-sonda-green-400: #00bfae;
+  --color-sonda-green-500: #00a896;
+  --color-sonda-green-600: #009485;
+  --color-sonda-green-700: #00786b;
+  --color-sonda-green-800: #0b4b43;
+  --color-sonda-green-900: #0d3830;
+  --color-sonda-green-950: #0d2a26;
 }
 
 @media (prefers-reduced-motion: reduce) {

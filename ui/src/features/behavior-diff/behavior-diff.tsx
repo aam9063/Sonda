@@ -79,7 +79,7 @@ export function BehaviorDiff({ locale, cases, refusal = null }: BehaviorDiffProp
   if (state === "refused" && refusal !== null) {
     return (
       <section aria-label={title} data-testid="behavior-diff">
-        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</h3>
+        <h3 className="text-sm font-semibold text-slate-700 dark:text-white">{title}</h3>
         <div
           className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 dark:border-amber-700 dark:bg-amber-950/40"
           data-testid="behavior-diff-refused"
@@ -87,21 +87,21 @@ export function BehaviorDiff({ locale, cases, refusal = null }: BehaviorDiffProp
           <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
             <span aria-hidden="true">⚠</span> {translate(locale, "behavior_diff.refused")}
           </p>
-          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-100">
             {translate(locale, "behavior_diff.refused.side.label")}{" "}
             {translate(locale, REFUSED_SIDE_KEYS[refusal.side])}
           </p>
-          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-100">
             {translate(locale, "behavior_diff.refused.reason.label")}{" "}
             {translate(locale, REFUSED_REASON_KEYS[refusal.reason])}
           </p>
-          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-100">
             {translate(locale, "behavior_diff.refused.tests")}
           </p>
           <ul className="mt-1 space-y-0.5">
             {refusal.tests.map((test) => (
               <li
-                className="font-mono text-xs text-slate-700 dark:text-slate-200"
+                className="font-mono text-xs text-slate-700 dark:text-white"
                 data-testid="behavior-diff-refused-test"
                 key={test}
               >
@@ -109,7 +109,7 @@ export function BehaviorDiff({ locale, cases, refusal = null }: BehaviorDiffProp
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-2 text-xs text-slate-500 dark:text-sonda-muted">
             {translate(locale, "behavior_diff.refused.inferred")}
           </p>
         </div>
@@ -119,9 +119,9 @@ export function BehaviorDiff({ locale, cases, refusal = null }: BehaviorDiffProp
   if (state === "empty") {
     return (
       <section aria-label={title} data-testid="behavior-diff">
-        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</h3>
+        <h3 className="text-sm font-semibold text-slate-700 dark:text-white">{title}</h3>
         <p
-          className="mt-2 text-xs text-slate-500 dark:text-slate-400"
+          className="mt-2 text-xs text-slate-500 dark:text-sonda-muted"
           data-testid="behavior-diff-empty"
         >
           {translate(locale, "behavior_diff.empty")}
@@ -131,7 +131,7 @@ export function BehaviorDiff({ locale, cases, refusal = null }: BehaviorDiffProp
   }
   return (
     <section aria-label={title} data-testid="behavior-diff">
-      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</h3>
+      <h3 className="text-sm font-semibold text-slate-700 dark:text-white">{title}</h3>
       <div className="mt-2 w-full overflow-x-auto">
         <table className="w-full border-collapse text-xs">
           <caption className="sr-only">{title}</caption>
@@ -139,7 +139,7 @@ export function BehaviorDiff({ locale, cases, refusal = null }: BehaviorDiffProp
             <tr>
               {COLUMN_KEYS.map((key) => (
                 <th
-                  className="border-b border-slate-300 px-2 py-1 text-left font-mono text-slate-600 dark:border-slate-700 dark:text-slate-400"
+                  className="border-b border-slate-300 px-2 py-1 text-left font-mono text-slate-600 dark:border-sonda-line dark:text-sonda-muted"
                   key={key}
                   scope="col"
                 >
@@ -154,7 +154,7 @@ export function BehaviorDiff({ locale, cases, refusal = null }: BehaviorDiffProp
               return (
                 <tr data-testid="behavior-diff-row" data-verdict={verdict} key={behaviorCase.test}>
                   <td
-                    className="px-2 py-1 font-mono text-slate-700 dark:text-slate-200"
+                    className="px-2 py-1 font-mono text-slate-700 dark:text-white"
                     data-testid="behavior-diff-test"
                   >
                     {behaviorCase.test}
@@ -185,7 +185,7 @@ export function BehaviorDiff({ locale, cases, refusal = null }: BehaviorDiffProp
             {translate(locale, LEGEND_KEYS[verdict])}
           </li>
         ))}
-        <li className="text-xs text-slate-500 dark:text-slate-400">
+        <li className="text-xs text-slate-500 dark:text-sonda-muted">
           {translate(locale, "behavior_diff.legend.heuristic")}
         </li>
       </ul>

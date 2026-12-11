@@ -68,7 +68,7 @@ export function ViewToggle({ locale, value, onChange }: ViewToggleProps): JSX.El
         <button
           key={name}
           aria-pressed={value === name}
-          className="rounded-md border border-slate-300 px-3 py-1 text-sm text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700 aria-pressed:border-cyan-400 aria-pressed:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-300 dark:aria-pressed:text-cyan-300"
+          className="rounded-full border border-slate-300 px-3 py-1.5 text-sm text-slate-700 transition-colors hover:border-sonda-accent hover:text-sonda-green-700 aria-pressed:border-sonda-accent aria-pressed:text-sonda-green-700 dark:border-sonda-line dark:text-slate-100 dark:hover:text-sonda-green-300 dark:aria-pressed:text-sonda-green-300"
           data-testid={`view-${name}`}
           onClick={() => {
             onChange(name);
@@ -122,7 +122,7 @@ export function TableView({
   if (nodes.length === 0) {
     return (
       <section aria-label={translate(locale, "table.title")} data-testid="table-view">
-        <p className="text-sm text-slate-600 dark:text-slate-300" data-testid="table-empty">
+        <p className="text-sm text-slate-600 dark:text-slate-100" data-testid="table-empty">
           {translate(locale, "table.empty")}
         </p>
       </section>
@@ -141,7 +141,7 @@ export function TableView({
           <tr>
             {COLUMN_KEYS.map((key) => (
               <th
-                className="border-b border-slate-300 px-2 py-1 text-left font-mono text-xs text-slate-600 dark:border-slate-700 dark:text-slate-400"
+                className="border-b border-slate-300 px-2 py-1 text-left font-mono text-xs text-slate-600 dark:border-sonda-line dark:text-sonda-muted"
                 key={key}
                 scope="col"
               >
@@ -159,8 +159,8 @@ export function TableView({
               <tr
                 className={
                   selected
-                    ? "cursor-pointer bg-cyan-50 outline-none focus-visible:bg-cyan-100 dark:bg-cyan-950/40 dark:focus-visible:bg-cyan-900/40"
-                    : "cursor-pointer outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-slate-800"
+                    ? "cursor-pointer bg-sonda-green-50 outline-none focus-visible:bg-sonda-green-100 dark:bg-sonda-green-950/40 dark:focus-visible:bg-sonda-green-900/40"
+                    : "cursor-pointer outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-sonda-surface"
                 }
                 data-node-id={node.id}
                 data-selected={selected ? "true" : "false"}
@@ -197,7 +197,7 @@ export function TableView({
                       <span aria-hidden="true">△</span> {translate(locale, "table.stale.yes")}
                     </span>
                   ) : (
-                    <span className="text-slate-600 dark:text-slate-300">
+                    <span className="text-slate-600 dark:text-slate-100">
                       <span aria-hidden="true">●</span> {translate(locale, "table.stale.no")}
                     </span>
                   )}

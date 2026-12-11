@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
 
 import { parseClaims } from "./api/claims";
-import type { Claim } from "./api/claims";
+import type { Claim, ClaimTag } from "./api/claims";
 import { request } from "./api/client";
 import { EvidencePanel, collectStaleNodeIds } from "./features/evidence";
 import { ImpactPanel } from "./features/impact";
@@ -24,6 +24,18 @@ const LANGUAGE_KEY: Record<Locale, TranslationKey> = {
   en: "language.en",
   es: "language.es",
 };
+
+const COUNTER_KEYS: Record<ClaimTag, TranslationKey> = {
+  confirmed: "counters.confirmed",
+  inferred: "counters.inferred",
+  unverified: "counters.unverified",
+};
+
+const CARD_CLASSES =
+  "rounded-2xl border border-slate-200 bg-white dark:border-sonda-line dark:bg-sonda-surface";
+
+const HEADING_CLASSES =
+  "text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-sonda-muted";
 
 type Theme = "dark" | "light";
 
@@ -150,6 +162,14 @@ export function App(): JSX.Element {
 
   const staleNodeIds = useMemo(() => collectStaleNodeIds(claims), [claims]);
 
+  const claimCounts = useMemo(() => {
+    const counts: Record<ClaimTag, number> = { confirmed: 0, inferred: 0, unverified: 0 };
+    for (const claim of claims) {
+      counts[claim.tag] += 1;
+    }
+    return counts;
+  }, [claims]);
+
   const selectedPath = useMemo(() => {
     if (selectedNodeId === null) {
       return null;
@@ -159,30 +179,47 @@ export function App(): JSX.Element {
     return node?.path ?? selectedNodeId;
   }, [mapState, selectedNodeId]);
 
+  const panelButton = (name: "claim" | "impact" | "trace", label: string, testId: string) => (
+    <button
+      aria-pressed={panel === name}
+      className="rounded-full px-3 py-1 text-sm transition-colors aria-pressed:bg-sonda-accent aria-pressed:font-medium aria-pressed:text-white dark:aria-pressed:text-sonda-on-accent hover:text-sonda-green-700 dark:hover:text-sonda-green-300"
+      data-testid={testId}
+      onClick={() => {
+        setPanel(name);
+      }}
+      type="button"
+    >
+      {label}
+    </button>
+  );
+
   return (
-    <main className="min-h-dvh bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-8">
-        <header className="flex flex-col items-center gap-4 text-center">
-          <h1 className="font-mono text-5xl tracking-tight text-cyan-700 dark:text-cyan-300">
-            {translate(locale, "app.title")}
-          </h1>
-          <p className="max-w-md text-balance text-slate-600 dark:text-slate-300">
-            {translate(locale, "app.tagline")}
-          </p>
-          <p className="rounded-full border border-slate-300 px-4 py-1 font-mono text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            {translate(locale, "app.status")}
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-3">
+    <div className="min-h-dvh bg-white text-slate-900 dark:bg-sonda-bg dark:text-white">
+      <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6">
+        <header className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between dark:border-sonda-line">
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="h-2.5 w-2.5 shrink-0 rounded-full bg-sonda-accent ring-4 ring-sonda-green-100 dark:ring-sonda-green-950"
+            />
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight">{translate(locale, "app.title")}</h1>
+              <p className="text-sm text-slate-500 dark:text-sonda-muted">
+                {translate(locale, "app.tagline")}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <div
               aria-label={translate(locale, "language.label")}
-              className="flex gap-2"
+              className="flex gap-1"
               role="group"
             >
               {locales.map((option) => (
                 <button
                   key={option}
                   aria-pressed={option === locale}
-                  className="rounded-md border border-slate-300 px-3 py-1 text-sm text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700 aria-pressed:border-cyan-400 aria-pressed:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-300 dark:aria-pressed:text-cyan-300"
+                  className="rounded-full border border-slate-300 px-3 py-1.5 text-sm text-slate-700 transition-colors hover:border-sonda-accent hover:text-sonda-green-700 aria-pressed:border-sonda-accent aria-pressed:text-sonda-green-700 dark:border-sonda-line dark:text-slate-100 dark:hover:text-sonda-green-300 dark:aria-pressed:text-sonda-green-300"
                   data-testid={`locale-${option}`}
                   onClick={() => {
                     setLocale(option);
@@ -196,7 +233,7 @@ export function App(): JSX.Element {
             <ViewToggle locale={locale} onChange={setView} value={view} />
             <button
               aria-keyshortcuts="Shift+T"
-              className="rounded-md border border-slate-300 px-3 py-1 text-sm text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-300"
+              className="rounded-full bg-sonda-accent px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-sonda-green-600 dark:text-sonda-on-accent"
               data-testid="tour-open"
               onClick={() => {
                 setTourOpen(true);
@@ -209,7 +246,7 @@ export function App(): JSX.Element {
             <button
               aria-label={translate(locale, "theme.label")}
               aria-pressed={theme === "dark"}
-              className="rounded-md border border-slate-300 px-3 py-1 text-sm text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-300"
+              className="rounded-full border border-slate-300 px-3 py-1.5 text-sm text-slate-700 transition-colors hover:border-sonda-accent hover:text-sonda-green-700 dark:border-sonda-line dark:text-slate-100 dark:hover:text-sonda-green-300"
               data-testid="theme-toggle"
               onClick={() => {
                 setTheme((current) => (current === "dark" ? "light" : "dark"));
@@ -221,16 +258,35 @@ export function App(): JSX.Element {
             </button>
           </div>
         </header>
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <div className="flex flex-col items-center gap-4">
+        <section
+          aria-label={translate(locale, "counters.title")}
+          className="grid grid-cols-2 gap-3 sm:grid-cols-3"
+          data-testid="counters"
+        >
+          {(Object.keys(claimCounts) as ClaimTag[]).map((tag) => (
+            <div className={`${CARD_CLASSES} px-4 py-3`} key={tag}>
+              <p className="text-2xl font-semibold text-sonda-green-700 dark:text-sonda-green-300">
+                {claimCounts[tag]}
+              </p>
+              <p className="text-xs text-slate-500 dark:text-sonda-muted">
+                {translate(locale, COUNTER_KEYS[tag])}
+              </p>
+            </div>
+          ))}
+        </section>
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <div className={`${CARD_CLASSES} p-4`}>
+            <h2 className={HEADING_CLASSES}>
+              {translate(locale, view === "radar" ? "radar.title" : "table.title")}
+            </h2>
             {mapState === null ? (
-              <p className="text-sm text-slate-600 dark:text-slate-300" data-testid="map-loading">
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-100" data-testid="map-loading">
                 {translate(locale, "app.loading")}
               </p>
             ) : null}
             {mapState === "error" ? (
               <p
-                className="text-sm text-sonda-unrequested"
+                className="mt-2 text-sm text-sonda-unrequested"
                 data-testid="map-error"
                 role="alert"
               >
@@ -238,14 +294,12 @@ export function App(): JSX.Element {
               </p>
             ) : null}
             {view === "radar" ? (
-              <div className="w-full max-w-2xl">
-                <Radar
-                  locale={locale}
-                  map={mapState === "error" ? null : mapState}
-                  onSelect={setSelectedNodeId}
-                  staleNodeIds={staleNodeIds}
-                />
-              </div>
+              <Radar
+                locale={locale}
+                map={mapState === "error" ? null : mapState}
+                onSelect={setSelectedNodeId}
+                staleNodeIds={staleNodeIds}
+              />
             ) : (
               <TableView
                 locale={locale}
@@ -256,41 +310,15 @@ export function App(): JSX.Element {
               />
             )}
           </div>
-          <div className="flex flex-col gap-3">
-            <div className="flex gap-2" role="group" aria-label={translate(locale, "impact.title")}>
-              <button
-                aria-pressed={panel === "claim"}
-                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 aria-pressed:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
-                data-testid="view-evidence"
-                onClick={() => {
-                  setPanel("claim");
-                }}
-                type="button"
-              >
-                {translate(locale, "evidence.title")}
-              </button>
-              <button
-                aria-pressed={panel === "impact"}
-                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 aria-pressed:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
-                data-testid="view-impact"
-                onClick={() => {
-                  setPanel("impact");
-                }}
-                type="button"
-              >
-                {translate(locale, "impact.title")}
-              </button>
-              <button
-                aria-pressed={panel === "trace"}
-                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 aria-pressed:border-cyan-600 dark:border-slate-700 dark:text-slate-200"
-                data-testid="view-trace"
-                onClick={() => {
-                  setPanel("trace");
-                }}
-                type="button"
-              >
-                {translate(locale, "trace.title")}
-              </button>
+          <div className="flex flex-col gap-5">
+            <div
+              aria-label={translate(locale, "panel.label")}
+              className="flex gap-1 self-start rounded-full border border-slate-200 bg-white p-1 dark:border-sonda-line dark:bg-sonda-surface"
+              role="group"
+            >
+              {panelButton("claim", translate(locale, "evidence.title"), "view-evidence")}
+              {panelButton("impact", translate(locale, "impact.title"), "view-impact")}
+              {panelButton("trace", translate(locale, "trace.title"), "view-trace")}
             </div>
             {panel === "claim" ? (
               <EvidencePanel
@@ -303,15 +331,15 @@ export function App(): JSX.Element {
             ) : null}
             {panel === "impact" ? <ImpactPanel locale={locale} target={selectedPath} /> : null}
             {panel === "trace" ? <FlightTrace entry={selectedPath} locale={locale} /> : null}
+            <MissionBoard
+              locale={locale}
+              renderDiff={(cases, casesRefusal) => (
+                <BehaviorDiff locale={locale} cases={cases} refusal={casesRefusal} />
+              )}
+              seed={missionSeed}
+            />
           </div>
         </div>
-        <MissionBoard
-          locale={locale}
-          renderDiff={(cases, casesRefusal) => (
-            <BehaviorDiff locale={locale} cases={cases} refusal={casesRefusal} />
-          )}
-          seed={missionSeed}
-        />
         {commandOpen ? (
           <CommandBar
             locale={locale}
@@ -323,6 +351,6 @@ export function App(): JSX.Element {
         ) : null}
         {tourOpen ? <Tour locale={locale} onClose={() => { setTourOpen(false); }} /> : null}
       </div>
-    </main>
+    </div>
   );
 }
