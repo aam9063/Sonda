@@ -36,13 +36,21 @@ from sonda.impact import ImpactReport, impact_of
 from sonda.ledger import Ledger
 from sonda.llm import MODEL_VARIABLE, LlmClient, LlmUnavailableError, provider_from_environment
 from sonda.missions import Mission, MissionError, MissionEvent, MissionRunner, MissionUntil
-from sonda.models import Claim, Freshness
+from sonda.models import Claim, Freshness, Node
 from sonda.scan import scan_repository
 from sonda.scan.rules import find_claims
 from sonda.trace import TracePath, trace_path
 from sonda.verify import VerifyReport, verify_ledger
 
-__all__ = ["DEFAULT_HOST", "DEFAULT_PORT", "VerifyResponse", "create_app", "resolve_static_dir"]
+__all__ = [
+    "DEFAULT_HOST",
+    "DEFAULT_PORT",
+    "NodeExplanation",
+    "TourStop",
+    "VerifyResponse",
+    "create_app",
+    "resolve_static_dir",
+]
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 7777
@@ -89,6 +97,89 @@ class VerifyResponse(BaseModel):
 
     report: VerifyReport
     freshness_counts: dict[Freshness, int] = Field(default_factory=dict[Freshness, int])
+
+
+class TourStop(BaseModel):
+    """One stop of the first-day tour, backed only by confirmed evidence.
+
+    ``claims`` holds the confirmed, fresh claims that prove the stop; the
+    hottest-zone stop carries no claims and names the node through ``node_id``
+    instead, because churn is a metric, not a claim.
+    """
+
+    id: str
+    title: str
+    text: str
+    node_id: str = ""
+    claims: list[Claim] = Field(default_factory=list[Claim])
+
+
+class NodeExplanation(BaseModel):
+    """A model explanation of one node, always ``inferred`` (I-1).
+
+    ``basis`` names the ``llm:<call_id>`` that produced it, and ``tag`` is fixed
+    to ``inferred``: a model never confirms anything.
+    """
+
+    node: str
+    text: str
+    tag: str = "inferred"
+    basis: str
+
+
+class _ExplanationAnswer(BaseModel):
+    """The validated JSON shape the model must answer for a node explanation."""
+
+    text: str
+
+
+_TOUR_CLAIM_STOPS: tuple[tuple[str, str, str, str], ...] = (
+    (
+        "entry-points",
+        "entry_point",
+        "Entry points",
+        "Where requests and commands enter the system.",
+    ),
+    ("state", "persistence", "Where state lives", "How the system reaches persistence."),
+    ("tests", "test_location", "How tests run", "Where the test suite lives."),
+    ("maintainer", "owner", "Who maintains it", "The owners of the changed zones."),
+)
+
+
+def _tour_stops(repository_map: RepositoryMap, claims: list[Claim]) -> list[TourStop]:
+    """The five first-day stops, each backed only by confirmed, fresh evidence."""
+    confirmed = [
+        claim for claim in claims if claim.tag == "confirmed" and claim.freshness == "fresh"
+    ]
+    by_kind: dict[str, list[Claim]] = {}
+    for claim in confirmed:
+        by_kind.setdefault(claim.kind, []).append(claim)
+    stops = [
+        TourStop(id=stop_id, title=title, text=text, claims=by_kind.get(kind, []))
+        for stop_id, kind, title, text in _TOUR_CLAIM_STOPS
+    ]
+    hottest = _hottest_node(repository_map)
+    stops.append(
+        TourStop(
+            id="hottest",
+            title="The hottest zone",
+            text=(
+                f"{hottest.path} changed {hottest.churn_90d} times in the window "
+                f"and carries risk {hottest.risk_score:.2f}."
+            )
+            if hottest is not None
+            else "No node has churn data yet.",
+            node_id=hottest.id if hottest is not None else "",
+        )
+    )
+    return stops
+
+
+def _hottest_node(repository_map: RepositoryMap) -> Node | None:
+    """The node with the highest churn, the most-changed zone right now."""
+    if not repository_map.nodes:
+        return None
+    return max(repository_map.nodes, key=lambda node: (node.churn_90d, node.risk_score))
 
 
 def _mission_settled(mission: Mission) -> bool:
@@ -211,11 +302,43 @@ def create_app(
         repository_map, claims = current_state()
         return trace_path(root, repository_map, entry, claims=claims)
 
+    @app.get("/api/tour", response_model=list[TourStop])
+    def get_tour() -> list[TourStop]:
+        repository_map, claims = current_state()
+        return _tour_stops(repository_map, claims)
+
+    @app.get("/api/explain", response_model=NodeExplanation)
+    def explain_node(node: str) -> NodeExplanation:
+        _, claims = current_state()
+        node_claims = [
+            claim
+            for claim in claims
+            if claim.tag == "confirmed"
+            and claim.freshness == "fresh"
+            and any(anchor.path == node for anchor in claim.anchors)
+        ]
+        if not node_claims:
+            raise HTTPException(status_code=404, detail=f"no confirmed claims for {node}")
+        statements = "\n".join(f"- {claim.statement}" for claim in node_claims)
+        prompt = (
+            f"Explain this file of a repository:\n{node}\n\n"
+            "It has these confirmed claims:\n"
+            f"{statements}\n\n"
+            "In one short paragraph, explain what the file does and why it matters. "
+            'Answer with json: {"text": "the explanation"}'
+        )
+        answer = _llm_client().complete_structured(prompt, _ExplanationAnswer)
+        return NodeExplanation(
+            node=node,
+            text=answer.value.text,
+            basis=f"llm:{answer.call_id}",
+        )
+
     hub = _MissionHub()
     gate_lock = threading.Lock()
 
-    def _mission_llm() -> LlmClient:
-        """The model client for one mission request, built from the environment."""
+    def _llm_client() -> LlmClient:
+        """The model client for one request, built from the environment."""
         try:
             provider = provider_from_environment()
         except LlmUnavailableError as error:
@@ -238,7 +361,7 @@ def create_app(
 
     @app.post("/api/missions", response_model=Mission)
     def start_mission(payload: MissionStartRequest) -> Mission:
-        llm = _mission_llm()
+        llm = _llm_client()
         (root / _LEDGER_RELATIVE).parent.mkdir(exist_ok=True)
         with Ledger(root / _LEDGER_RELATIVE) as ledger:
             runner = MissionRunner(root, ledger=ledger, llm=llm, emit=hub.emit)
@@ -289,7 +412,7 @@ def create_app(
     @app.post("/api/missions/{mission_id}/approve", response_model=Mission)
     def approve_mission(mission_id: str) -> Mission:
         _known_mission(mission_id)
-        llm = _mission_llm()
+        llm = _llm_client()
         (root / _LEDGER_RELATIVE).parent.mkdir(exist_ok=True)
         # One gate is crossed once (I-9): every approval builds its own runner and
         # reads the record from disk, so without this lock two approvals racing the

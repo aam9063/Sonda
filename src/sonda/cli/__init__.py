@@ -1,9 +1,9 @@
 """Typer and Rich command line interface.
 
 Commands: ``sonda scan``, ``sonda verify``, ``sonda open``, ``sonda impact``,
-``sonda trace`` and ``sonda mission``. Humans get Rich output, agents get
-``--json``; every command also accepts ``--no-llm``, which is a no-op except
-for ``mission``, where it refuses because missions need the model. Errors
+``sonda trace``, ``sonda report`` and ``sonda mission``. Humans get Rich output,
+agents get ``--json``; every command also accepts ``--no-llm``, which is a no-op
+except for ``mission``, where it refuses because missions need the model. Errors
 leave through ``typer.echo(err=True)`` with exit code 1.
 """
 
@@ -23,6 +23,7 @@ from rich.table import Table
 from sonda.cli import open as open_logic
 from sonda.cli.errors import CliError
 from sonda.cli.mission import approve_mission, discard_mission, start_mission
+from sonda.cli.report import run_report
 from sonda.cli.scan import run_scan
 from sonda.cli.state import load_state
 from sonda.cli.verify import run_verify
@@ -31,6 +32,7 @@ from sonda.impact import impact_of
 from sonda.llm import LlmUnavailableError
 from sonda.missions import Mission, MissionError, MissionEvent, MissionUntil
 from sonda.models import Freshness, ScanOutput
+from sonda.report import ReportOutput
 from sonda.sandbox import SandboxError
 from sonda.trace import trace_path
 from sonda.verify import VerifyReport
@@ -193,6 +195,58 @@ def _freshness_summary(report: VerifyReport) -> str:
     return "Freshness: " + ", ".join(
         f"{freshness}: {counts[freshness]}" for freshness in _FRESHNESS_ORDER
     )
+
+
+@app.command()
+def report(
+    path: Annotated[
+        Path,
+        typer.Argument(
+            help="Git repository whose landing report is rendered.",
+            show_default="current directory",
+        ),
+    ] = Path("."),
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="One JSON object on stdout instead of the Rich table."),
+    ] = False,
+    no_llm: Annotated[
+        bool,
+        typer.Option(
+            "--no-llm",
+            help=(
+                "Accepted for surface parity; the report is rendered entirely "
+                "from the ledger without the model."
+            ),
+        ),
+    ] = False,
+) -> None:
+    """Render the evidence landing report (Markdown and HTML) from fresh claims."""
+    try:
+        output = run_report(path, use_llm=not no_llm)
+    except (CliError, OSError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(1) from error
+    if json_output:
+        typer.echo(output.model_dump_json())
+        return
+    root = Path(output.repo_root)
+    console = Console()
+    console.print(_report_table(output))
+    console.print(f"Markdown: {root / output.markdown_path}")
+    console.print(f"HTML: {root / output.html_path}")
+
+
+def _report_table(output: ReportOutput) -> Table:
+    table = Table(title="Sonda report")
+    table.add_column("Metric")
+    table.add_column("Count", justify="right")
+    table.add_row("Claims (total)", str(output.claims_total))
+    table.add_row("Claims (fresh)", str(output.claims_fresh))
+    for tag, count in output.fresh_by_tag.items():
+        table.add_row(f"Fresh ({tag})", str(count))
+    table.add_row("Excluded (stale/missing)", str(output.excluded))
+    return table
 
 
 @app.command()

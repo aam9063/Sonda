@@ -121,5 +121,14 @@
   "commandbar.label": "Command bar",
   "commandbar.placeholder": "Type a mission or a command...",
   "commandbar.hint.views": "switch the view",
-  "commandbar.hint.mission": "Any other text starts a mission when you press Enter."
+  "commandbar.hint.mission": "Any other text starts a mission when you press Enter.",
+  "tour.label": "First-day tour",
+  "tour.open": "Tour",
+  "tour.shortcut": "Shift+T",
+  "tour.loading": "Loading the tour...",
+  "tour.error": "The tour could not be loaded.",
+  "tour.progress": "Tour progress",
+  "tour.close": "Close",
+  "tour.prev": "Previous",
+  "tour.next": "Next"
 }

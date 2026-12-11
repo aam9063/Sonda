@@ -14,6 +14,7 @@ import type { MissionSeed } from "./features/missions";
 import { FlightTrace } from "./features/trace";
 import { parseRepositoryMap, Radar } from "./features/radar";
 import type { RadarMap } from "./features/radar";
+import { Tour } from "./features/tour";
 import { TableView, ViewToggle } from "./features/table-view";
 import type { ViewName } from "./features/table-view";
 import { locales, translate } from "./i18n";
@@ -55,11 +56,15 @@ export function App(): JSX.Element {
   const [claimsVersion, setClaimsVersion] = useState(0);
   const [panel, setPanel] = useState<"claim" | "impact" | "trace">("claim");
   const [commandOpen, setCommandOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [missionSeed, setMissionSeed] = useState<MissionSeed | null>(null);
   const seedCounter = useRef(0);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
+      if (tourOpen) {
+        return;
+      }
       if ((event.metaKey || event.ctrlKey) && (event.key === "k" || event.key === "K")) {
         event.preventDefault();
         setCommandOpen((open) => !open);
@@ -72,7 +77,10 @@ export function App(): JSX.Element {
       if (target instanceof HTMLElement && target.closest("input, textarea, select") !== null) {
         return;
       }
-      if (event.key === "i" || event.key === "I") {
+      if (event.shiftKey && (event.key === "t" || event.key === "T")) {
+        event.preventDefault();
+        setTourOpen(true);
+      } else if (event.key === "i" || event.key === "I") {
         event.preventDefault();
         setPanel("impact");
       } else if (event.key === "t" || event.key === "T") {
@@ -84,7 +92,7 @@ export function App(): JSX.Element {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [tourOpen]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -186,6 +194,18 @@ export function App(): JSX.Element {
               ))}
             </div>
             <ViewToggle locale={locale} onChange={setView} value={view} />
+            <button
+              aria-keyshortcuts="Shift+T"
+              className="rounded-md border border-slate-300 px-3 py-1 text-sm text-slate-700 transition-colors hover:border-cyan-400 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:text-cyan-300"
+              data-testid="tour-open"
+              onClick={() => {
+                setTourOpen(true);
+              }}
+              title={translate(locale, "tour.shortcut")}
+              type="button"
+            >
+              {translate(locale, "tour.open")}
+            </button>
             <button
               aria-label={translate(locale, "theme.label")}
               aria-pressed={theme === "dark"}
@@ -301,6 +321,7 @@ export function App(): JSX.Element {
             onCommand={handleCommand}
           />
         ) : null}
+        {tourOpen ? <Tour locale={locale} onClose={() => { setTourOpen(false); }} /> : null}
       </div>
     </main>
   );
