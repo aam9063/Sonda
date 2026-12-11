@@ -14,6 +14,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
 from tests import support_repos
 from tests.missions.conftest import (
     REPLY_LOCATE,
@@ -35,7 +36,13 @@ from tests.missions.conftest import (
 from sonda.ledger import Ledger
 from sonda.llm import FakeProvider, LlmClient
 from sonda.missions import MissionRunner
-from sonda.missions.cases import BehaviorDiffRefusal, CaseOutcome, reconcile
+from sonda.missions.cases import (
+    BehaviorDiffRefusal,
+    CaseOutcome,
+    StreamForgeryError,
+    parse_report_stream,
+    reconcile,
+)
 from sonda.sandbox import AllowedCommand
 
 _SECRET_TOKEN = "ghp_0123456789abcdefghijklmnopqrstuvwxyz"  # noqa: S105  # a fixture secret
@@ -528,6 +535,36 @@ def test_an_outcome_mismatch_wins_over_truncation() -> None:
 
     assert isinstance(refusal, BehaviorDiffRefusal)
     assert refusal.reason == "outcome_mismatch"
+
+
+def test_parse_report_stream_refuses_a_duplicate_test() -> None:
+    """A test may appear once in the stream; a duplicate is a forgery (F3).
+
+    The reporter emits one line per test as each test finishes, so a second
+    line for the same id can only be a forged write racing the real one. The
+    parser raises instead of letting the later line override the earlier one,
+    which is what turns a late forgery into a visible refusal.
+    """
+    text = (
+        "tests/test_a.py::test_a\tpassed\n"
+        "tests/test_b.py::test_b\tskipped\n"
+        "tests/test_a.py::test_a\tfailed\n"
+    )
+
+    with pytest.raises(StreamForgeryError):
+        parse_report_stream(text)
+
+
+def test_parse_report_stream_drops_unparseable_lines_and_redacts_ids() -> None:
+    """Unparseable lines are not evidence, and a secret in an id is redacted (I-7)."""
+    text = f"garbage with no separator\ntests/test_echo.py::test_echo[{_SECRET_TOKEN}]\tpassed\n"
+
+    parsed = parse_report_stream(text)
+
+    assert len(parsed) == 1
+    test_id = next(iter(parsed))
+    assert _SECRET_TOKEN not in test_id
+    assert "[redacted:github-token]" in test_id
 
 
 def test_a_conftest_that_forges_both_channels_is_refused_by_the_stream(
