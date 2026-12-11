@@ -47,8 +47,12 @@ sonda trace <route|command>    # entry point to persistence
 sonda report [--html]          # landing report (Markdown + self-contained HTML)
 sonda mission "<intent>"       # a safe change with human gates
 sonda verify --ci              # freshness gate for CI
-sonda mcp                      # MCP server over stdio (also available as `sonda-mcp`)
+sonda-mcp                      # MCP server over stdio (the sonda-mcp console script)
 ```
+
+The MCP server is a console script of its own, `sonda-mcp`, not a `sonda` subcommand: the command
+and agent surfaces are independent of each other, and an import-linter contract keeps `sonda.cli`
+from importing `sonda.mcp`.
 
 The MCP server exposes `sonda_scan`, `sonda_ask` (evidence, never prose), `sonda_impact`,
 `sonda_trace`, `sonda_verify`, `sonda_mission_start` and `sonda_mission_status` — and no approval
@@ -68,14 +72,72 @@ tool, because mission gates are crossed only by a person.
 
 ## Architecture
 
+```mermaid
+flowchart TB
+    subgraph interfaces["Interfaces · independent of each other"]
+        direction LR
+        cli["cli<br/>Typer + Rich"]
+        api["api<br/>FastAPI + SSE"]
+        mcp["mcp<br/>stdio, 7 tools, no approval"]
+        %% invisible links keep the three interfaces on one row, since each
+        %% one also has edges that leave the box
+        cli ~~~ api ~~~ mcp
+    end
+
+    subgraph orchestration["Orchestration"]
+        direction LR
+        missions["missions<br/>state machine with human gates"]
+        report["report<br/>landing report"]
+    end
+
+    subgraph services["Services"]
+        direction LR
+        impact["impact"]
+        trace["trace"]
+        verify["verify"]
+        llm["llm<br/>redacted, always inferred"]
+        sandbox["sandbox<br/>worktree + allowlist"]
+    end
+
+    subgraph core["Core"]
+        direction LR
+        scan["scan<br/>tree-sitter + rules"]
+        history["history"]
+        graphmod["graph"]
+        ledger["ledger<br/>SQLite · I-1 to I-3, I-8"]
+        models["models<br/>shared contract"]
+        gitio["gitio"]
+    end
+
+    target[("<b>&lt;repo&gt;/.sonda/</b><br/>ledger.sqlite3 · map.json<br/>missions/ · report/")]
+
+    interfaces --> orchestration
+    interfaces --> services
+    orchestration --> services
+    services --> core
+
+    missions --> sandbox
+    missions --> llm
+    report --> ledger
+    gitio -. reads, and creates worktrees .-> target
+    ledger -. writes .-> target
+
+
+    classDef iface fill:#00a896,stroke:#007a6e,color:#ffffff
+    classDef orch fill:#22333b,stroke:#0a0908,color:#ffffff
+    classDef svc fill:#e6f7f4,stroke:#00a896,color:#0a0908
+    classDef base fill:#ffffff,stroke:#94a3b8,color:#0a0908
+    classDef store fill:#fff7ed,stroke:#b7791f,color:#0a0908
+    class cli,api,mcp iface
+    class missions,report orch
+    class impact,trace,verify,llm,sandbox svc
+    class scan,history,graphmod,ledger,models,gitio base
+    class target store
 ```
-cli (Typer + Rich)   mcp (stdio)   api (FastAPI + SSE)
-        │                 │                │
-        └───────── services ───────────────┘
-   scan · history · graph · ledger · verify · impact · trace · llm
-        │
-   missions ── sandbox (git worktree + allowlist)
-```
+
+Layering is enforced, not aspirational: `import-linter` keeps the layers in order and the
+interfaces independent of each other, `scripts/check_arch.py` keeps `sqlite3` inside `ledger`,
+`subprocess` inside `gitio` and `sandbox`, and the HTTP client inside `llm`.
 
 - **Python 3.14** engine, one package per responsibility (`src/sonda/<module>/`).
 - **SQLite** ledger (`<repo>/.sonda/ledger.sqlite3`) with the invariants I-1 to I-9 enforced by
