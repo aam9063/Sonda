@@ -21,9 +21,7 @@ def test_tour_returns_the_five_stops_in_order(client: TestClient, fixture_repo: 
     ]
 
 
-def test_every_tour_claim_is_confirmed_and_fresh(
-    client: TestClient, fixture_repo: Path
-) -> None:
+def test_every_tour_claim_is_confirmed_and_fresh(client: TestClient, fixture_repo: Path) -> None:
     response = client.get("/api/tour")
 
     stops = response.json()

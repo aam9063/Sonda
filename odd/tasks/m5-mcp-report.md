@@ -39,7 +39,7 @@ estado, cómo se ejecutan los tests, la zona más caliente, quién la mantiene).
 | ID | Spec | Route | Commit | State |
 |---|---|---|---|---|
 | T1 | S1 S2 S5 | feat/m5-mcp-report, delegated writer | `fbbfe25` | done: `sonda report` logic in `src/sonda/report/` + `run_report` in `src/sonda/cli/report.py`; Markdown and self-contained HTML, only `fresh` claims, `inferred` marked; 9 tests in `tests/report/` and `tests/cli/test_cli_report.py` (RED observed, then GREEN); `uv run pytest` 539 passed, `uv run ruff check .` clean, `uv run pyright` 0 errors |
-| T2 | S1 S3 S5 | feat/m5-mcp-report, delegated writer | pending | pending: `sonda mcp` stdio server with the 7 tools, no approval (I-9) |
+| T2 | S1 S3 S5 | feat/m5-mcp-report, inline (writer timed out, parent finished) | pending | done: `sonda mcp` stdio server with the 7 tools, no approval (I-9), exposed as the `sonda-mcp` console script; 3 tests in `tests/mcp/test_mcp.py` |
 | T3 | S1 S4 S5 | feat/m5-mcp-report, inline | pending | done: `/api/tour` returns the five confirmed-only stops (entry points, state, tests, maintainer, hottest zone); 3 tests in `tests/api/test_api_tour.py` |
 | T4 | S1 S5 | feat/m5-mcp-report, inline | pending | done: `/api/explain` returns a model explanation of one node, always `inferred` with basis `llm:<call_id>` (I-1); 3 tests in `tests/api/test_api_explain.py` |
 | T5 | S1 S4 | feat/m5-mcp-report, delegated writer | pending | done: tour UI overlay (header button `Tour` + `Shift+T`) walks the five stops; 13 UI tests (parser + component), typecheck and lint clean; e2e spec written but not run |
@@ -86,3 +86,21 @@ confirmed, fresh claims show with tag/freshness badges. The keyboard handler kee
 observed (two missing-module suites), then GREEN: `pnpm -C ui test` 153 passed, `pnpm -C ui
 typecheck` clean, `pnpm -C ui lint` clean. The Playwright e2e spec (`ui/e2e/m5-tour.spec.ts`) is
 written but not executed: it needs the live dev build plus both servers.
+
+### L6
+
+T2. The delegated writer stalled 30 minutes on a hung bash and timed out with no files written. Two
+facts the parent verified by execution shaped the inline rework:
+
+- The installed MCP SDK is 2.x: `FastMCP` was renamed `MCPServer` (from `mcp.server.mcpserver`),
+  and the stdio server blocks reading stdin, which is why a naive test or run hangs.
+- The import-linter independence contract (`cli`/`mcp` independent) forbids a `sonda mcp` cli
+  command from importing `sonda.mcp`, and a function-level import is also flagged. So the MCP server
+  is exposed as a separate console script `sonda-mcp = "sonda.mcp:run"` in `pyproject.toml`, not as
+  a cli subcommand. BRIEF 8.1's `sonda mcp` is served by `sonda-mcp`; the deviation is recorded here.
+
+Implementation: `src/sonda/mcp/__init__.py` builds the server with the 7 tools (no approval, I-9),
+each returning JSON (payload or `{"error": ...}`), importing services directly and never `sonda.cli`.
+3 tests in `tests/mcp/test_mcp.py` (the 7 tools and no approval, a JSON error instead of a crash, and
+`sonda_scan` returns the map). Full suite 548 passed; `ruff`, `pyright`, `lint-imports`,
+`check_arch.py`, `check_text.py` all green.
