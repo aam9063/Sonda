@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -10,7 +13,9 @@ from scripts import make_fixture
 from sonda.ledger import Ledger
 from sonda.sandbox import (
     TIMEOUT_EXIT_CODE,
+    AllowedCommand,
     Sandbox,
+    SandboxError,
     SandboxViolationError,
     derive_allowlist,
 )
@@ -304,3 +309,88 @@ def test_adopt_refuses_a_directory_that_is_not_a_linked_worktree(
 
     with pytest.raises(SandboxViolationError):
         sandbox.adopt(plain, "sonda/plain-dir")
+
+
+def _shim(directory: Path, name: str) -> None:
+    """Write an executable ``name`` into ``directory`` that exits 0."""
+    if os.name == "nt":
+        (directory / f"{name}.cmd").write_text("@exit /b 0\r\n", encoding="utf-8")
+        return
+    script = directory / name
+    script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    script.chmod(0o755)
+
+
+def test_a_command_found_on_path_runs(
+    sandbox_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shims = tmp_path / "shims"
+    shims.mkdir()
+    _shim(shims, "sonda-probe")
+    monkeypatch.setenv("PATH", f"{shims}{os.pathsep}{os.environ['PATH']}")
+    command = AllowedCommand(key="probe", argv=("sonda-probe",), reason="a probe outside the repo")
+    sandbox = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"), allowlist=[command])
+    sandbox.create(mission_id="m1", slug="path-resolution")
+
+    assert sandbox.run(("sonda-probe",)).exit_code == 0
+
+
+def test_a_command_missing_from_path_reports_its_own_name(
+    sandbox_repo: Path, tmp_path: Path
+) -> None:
+    command = AllowedCommand(key="ghost", argv=("sonda-ghost",), reason="a probe outside the repo")
+    sandbox = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"), allowlist=[command])
+    sandbox.create(mission_id="m1", slug="ghost-command")
+
+    with pytest.raises(SandboxError) as raised:
+        sandbox.run(("sonda-ghost",))
+
+    assert "sonda-ghost" in str(raised.value)
+
+
+def test_a_repository_cannot_shadow_an_allowlisted_command(
+    sandbox_repo: Path, tmp_path: Path
+) -> None:
+    command = AllowedCommand(key="ghost", argv=("sonda-shadowed",), reason="a command off PATH")
+    sandbox = Sandbox(sandbox_repo, ledger=Ledger(tmp_path / "ledger.sqlite"), allowlist=[command])
+    worktree = sandbox.create(mission_id="m1", slug="shadowed-command")
+    # CreateProcess appends .exe when the name carries no extension and searches
+    # the current directory, which is the scanned repository's worktree, so a
+    # real executable planted there is what the hole needs.
+    planted = worktree / ("sonda-shadowed.exe" if os.name == "nt" else "sonda-shadowed")
+    shutil.copy2(sys.executable, planted)
+    if os.name != "nt":
+        planted.chmod(0o755)
+
+    with pytest.raises(SandboxError) as raised:
+        sandbox.run(("sonda-shadowed",))
+
+    assert "sonda-shadowed" in str(raised.value)
+    with Ledger(tmp_path / "ledger.sqlite") as ledger:
+        assert ledger.list_runs() == []
+
+
+def test_an_angular_dependency_alone_does_not_get_the_cli_command() -> None:
+    """Depending on Angular is not owning an Angular CLI workspace.
+
+    A manifest that lists `@angular/*` but ships no `angular.json` has no `ng`
+    to run, so the derived command is the test script the manifest declares.
+    """
+    from sonda.scan import StackDetection
+
+    dependency_only = StackDetection(
+        python=False, typescript=True, angular=True, manifests=["web/package.json"]
+    )
+    workspace = StackDetection(
+        python=False,
+        typescript=True,
+        angular=True,
+        angular_workspace=True,
+        manifests=["web/package.json"],
+    )
+
+    dependency_keys = list(command.key for command in derive_allowlist(dependency_only))
+    workspace_keys = list(command.key for command in derive_allowlist(workspace))
+
+    assert dependency_keys == ["pnpm-test"]
+    assert workspace_keys == ["ng-test"]

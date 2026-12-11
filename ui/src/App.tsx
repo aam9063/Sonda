@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
 
 import { parseClaims } from "./api/claims";
@@ -6,6 +6,11 @@ import type { Claim } from "./api/claims";
 import { request } from "./api/client";
 import { EvidencePanel, collectStaleNodeIds } from "./features/evidence";
 import { ImpactPanel } from "./features/impact";
+import { BehaviorDiff } from "./features/behavior-diff";
+import { CommandBar } from "./features/command-bar";
+import type { Command } from "./features/command-bar";
+import { MissionBoard } from "./features/missions";
+import type { MissionSeed } from "./features/missions";
 import { FlightTrace } from "./features/trace";
 import { parseRepositoryMap, Radar } from "./features/radar";
 import type { RadarMap } from "./features/radar";
@@ -49,9 +54,17 @@ export function App(): JSX.Element {
   const [claims, setClaims] = useState<readonly Claim[]>([]);
   const [claimsVersion, setClaimsVersion] = useState(0);
   const [panel, setPanel] = useState<"claim" | "impact" | "trace">("claim");
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [missionSeed, setMissionSeed] = useState<MissionSeed | null>(null);
+  const seedCounter = useRef(0);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
+      if ((event.metaKey || event.ctrlKey) && (event.key === "k" || event.key === "K")) {
+        event.preventDefault();
+        setCommandOpen((open) => !open);
+        return;
+      }
       if (event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
@@ -116,6 +129,16 @@ export function App(): JSX.Element {
       active = false;
     };
   }, [claimsVersion]);
+
+  function handleCommand(command: Command): void {
+    if (command.kind === "view") {
+      setView(command.view);
+    } else {
+      seedCounter.current += 1;
+      setMissionSeed({ intent: command.intent, token: seedCounter.current });
+    }
+    setCommandOpen(false);
+  }
 
   const staleNodeIds = useMemo(() => collectStaleNodeIds(claims), [claims]);
 
@@ -262,6 +285,22 @@ export function App(): JSX.Element {
             {panel === "trace" ? <FlightTrace entry={selectedPath} locale={locale} /> : null}
           </div>
         </div>
+        <MissionBoard
+          locale={locale}
+          renderDiff={(cases) => (
+            <BehaviorDiff locale={locale} cases={cases} />
+          )}
+          seed={missionSeed}
+        />
+        {commandOpen ? (
+          <CommandBar
+            locale={locale}
+            onClose={() => {
+              setCommandOpen(false);
+            }}
+            onCommand={handleCommand}
+          />
+        ) : null}
       </div>
     </main>
   );

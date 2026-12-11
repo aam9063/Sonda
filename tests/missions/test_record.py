@@ -123,6 +123,23 @@ def test_an_escaping_mission_id_is_refused_before_any_file_is_touched(
         fresh.discard("../escape")
 
 
+def test_a_record_written_before_the_cases_field_still_loads(
+    mission_repo: Path, build_runner: Callable[..., RunnerBuild], ledger: Ledger
+) -> None:
+    built = build_runner([REPLY_LOCATE, REPLY_NET_GREEN])
+    mission = built.runner.start("keep the value pinned", until="net")
+    path = mission_repo / ".sonda" / "missions" / mission.id / "mission.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["mission"].pop("cases", None)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    fresh = MissionRunner(mission_repo, ledger=ledger, llm=None)
+
+    reloaded = fresh.get(mission.id)
+    assert reloaded is not None
+    assert reloaded.cases == []
+
+
 def test_a_mission_that_already_stopped_cannot_be_continued(
     mission_repo: Path, build_runner: Callable[..., RunnerBuild], ledger: Ledger
 ) -> None:

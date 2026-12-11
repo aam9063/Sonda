@@ -85,13 +85,16 @@ class StackDetection(BaseModel):
     ``python`` means a parseable ``pyproject.toml`` exists, ``angular`` means
     ``angular.json`` exists or a package manifest declares an ``@angular/*``
     dependency, and ``typescript`` means Angular, a ``typescript`` dependency
-    or any TypeScript source file. ``manifests`` lists the manifest paths that
-    were found, sorted, repository-relative.
+    or any TypeScript source file. ``angular_workspace`` is true only when
+    ``angular.json`` exists: depending on Angular is not owning its CLI, so
+    only a workspace can supply an Angular test target. ``manifests`` lists the
+    manifest paths that were found, sorted, repository-relative.
     """
 
     python: bool
     typescript: bool
     angular: bool
+    angular_workspace: bool = False
     manifests: list[str] = Field(default_factory=list[str])
 
 
@@ -177,6 +180,7 @@ def _detect_stack_from_manifests(
 ) -> StackDetection:
     python = False
     angular = False
+    angular_workspace = False
     typescript_dependency = False
     for manifest in manifests:
         name = Path(manifest).name
@@ -188,11 +192,13 @@ def _detect_stack_from_manifests(
             typescript_dependency = typescript_dependency or "typescript" in dependencies
         elif name == "angular.json":
             angular = True
+            angular_workspace = True
     typescript = typescript_dependency or angular or has_typescript_source
     return StackDetection(
         python=python,
         typescript=typescript,
         angular=angular,
+        angular_workspace=angular_workspace,
         manifests=manifests,
     )
 

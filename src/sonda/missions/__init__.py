@@ -18,7 +18,7 @@ or `discard` refuse with a clear error when the mission cannot be continued.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -31,6 +31,14 @@ from sonda.history import analyze_history
 from sonda.impact import impact_of
 from sonda.ledger import Ledger
 from sonda.llm import LlmClient, LlmResponse
+from sonda.missions.cases import (
+    BehaviorCase,
+    CaseOutcome,
+    JunitSandbox,
+    RunReport,
+    build_cases,
+    new_report_path,
+)
 from sonda.missions.receipt import write_receipt
 from sonda.missions.record import (
     MissionClaimLine,
@@ -44,10 +52,11 @@ from sonda.missions.record import (
     save_record,
 )
 from sonda.models import Claim
-from sonda.sandbox import Sandbox, SandboxError, slugify
+from sonda.sandbox import AllowedCommand, Sandbox, SandboxError, slugify
 from sonda.scan import scan_repository
 
 __all__ = [
+    "BehaviorCase",
     "Mission",
     "MissionError",
     "MissionEvent",
@@ -114,7 +123,11 @@ class MissionEvent(BaseModel):
 
 
 class Mission(BaseModel):
-    """The full record of one mission, as the CLI and the API show it."""
+    """The full record of one mission, as the CLI and the API show it.
+
+    ``cases`` holds the per-test behaviour diff of S9, with ids redacted (I-7);
+    it stays empty when no allowlisted command produced a per-test report.
+    """
 
     id: str
     intent: str
@@ -124,6 +137,7 @@ class Mission(BaseModel):
     stop_reason: str | None = None
     steps: list[MissionStep] = Field(default_factory=list[MissionStep])
     receipt_path: str | None = None
+    cases: list[BehaviorCase] = Field(default_factory=list[BehaviorCase])
 
 
 MissionRecord.model_rebuild()
@@ -174,6 +188,7 @@ class _MissionRecord:
         self.seq = 0
         self.target = ""
         self.evidence = MissionEvidence()
+        self.before_report: RunReport | None = None
 
 
 class MissionRunner:
@@ -186,12 +201,14 @@ class MissionRunner:
         ledger: Ledger,
         llm: LlmClient | None,
         emit: Callable[[MissionEvent], None] | None = None,
+        allowlist: Sequence[AllowedCommand] | None = None,
     ) -> None:
         self._repo = Path(repo)
         self._ledger = ledger
         self._llm = llm
         self._on_event = emit
         self._missions: dict[str, _MissionRecord] = {}
+        self._allowlist = list(allowlist) if allowlist is not None else None
 
     def start(self, intent: str, *, until: MissionUntil = "receipt") -> Mission:
         """Run a new mission from ``intent`` up to ``until``, stopping at the gate."""
@@ -206,7 +223,7 @@ class MissionRunner:
             intent=intent,
             steps=[MissionStep(name=name) for name in _STEP_ORDER],
         )
-        sandbox = Sandbox(self._repo, ledger=self._ledger)
+        sandbox = JunitSandbox(self._repo, ledger=self._ledger, allowlist=self._allowlist)
         worktree = sandbox.create(mission_id=mission_id, slug=slugify(intent))
         mission.branch = sandbox.branch
         mission.worktree = str(worktree)
@@ -337,6 +354,9 @@ class MissionRunner:
             self._stop(record, "sandbox_error", name="net", detail=_reason(error))
             return
         run_ids: list[str] = []
+        report = self._open_report(record)
+        record.before_report = report
+        report.begin_run()
         for command in record.sandbox.allowlist():
             try:
                 run = record.sandbox.run(command.argv)
@@ -351,10 +371,12 @@ class MissionRunner:
                     name="net",
                     detail=(
                         f"{command.key} exited {run.exit_code}: the net must be green "
-                        "before any proposal (I-6)"
+                        "before any proposal (I-6)" + _printed(run.stdout_excerpt)
                     ),
                 )
                 return
+        record.evidence.before_report = report.path.name
+        record.evidence.before_report_started = report.started_at or 0.0
         self._record_claim(
             record,
             call_id=answer.call_id,
@@ -408,6 +430,7 @@ class MissionRunner:
         call_id: str,
     ) -> None:
         self._begin(record, "behavior_diff")
+        before_cases = self._before_cases(record)
         paths: list[Path] = []
         for edit in proposal.edits:
             path = _worktree_path(record.sandbox.worktree, edit.path)
@@ -430,6 +453,8 @@ class MissionRunner:
             except OSError as error:
                 self._stop(record, "sandbox_error", name="behavior_diff", detail=_reason(error))
                 return
+        report = self._open_report(record)
+        report.begin_run()
         run_ids: list[str] = []
         for command in record.sandbox.allowlist():
             try:
@@ -449,6 +474,11 @@ class MissionRunner:
                     ),
                 )
                 return
+        record.mission.cases = build_cases(
+            before_cases,
+            report.parse(),
+            [edit.path for edit in proposal.edits],
+        )
         self._record_claim(
             record,
             call_id=call_id,
@@ -615,6 +645,67 @@ class MissionRunner:
             )
         )
 
+    def _open_report(self, record: _MissionRecord) -> RunReport:
+        """Open the report slot of the coming runs, outside the worktree.
+
+        The path lives in the mission's record directory under an unpredictable
+        name: proposal edits are contained to the worktree (I-4), so they can
+        neither overwrite an existing report nor plant a fabricated one, and a
+        fresh name per run keeps an older report from standing in for a new
+        one.
+        """
+        directory = record_dir(self._repo, record.mission.id)
+        directory.mkdir(parents=True, exist_ok=True)
+        report = RunReport(new_report_path(directory))
+        sandbox = record.sandbox
+        if isinstance(sandbox, JunitSandbox):
+            sandbox.begin_report(report.path)
+        return report
+
+    def _before_cases(self, record: _MissionRecord) -> dict[str, CaseOutcome]:
+        """The per-test outcomes of the run on the intact worktree.
+
+        The report of the net run is read before any proposal edit is written,
+        and it counts only when the net run itself produced it. A later process
+        rebuilds the slot from the persisted record.
+        """
+        report = record.before_report
+        if report is None:
+            report = self._persisted_before_report(record)
+        if report is None:
+            return {}
+        return report.parse()
+
+    def _persisted_before_report(self, record: _MissionRecord) -> RunReport | None:
+        """The before-side report slot, rebuilt from the persisted record."""
+        evidence = record.evidence
+        if not evidence.before_report or evidence.before_report_started <= 0.0:
+            return None
+        path = _record_report_path(self._repo, record.mission.id, evidence.before_report)
+        if path is None:
+            return None
+        return RunReport(path, started_at=evidence.before_report_started)
+
+
+def _record_report_path(repo: Path, mission_id: str, name: str) -> Path | None:
+    """A persisted report name resolved inside the record dir, or None when unsafe."""
+    if not name or Path(name).is_absolute() or "/" in name or "\\" in name or ".." in name:
+        return None
+    return record_dir(repo, mission_id) / name
+
+
+def _printed(excerpt: str) -> str:
+    """The first line the command printed, for a detail a human can act on.
+
+    The excerpt arrives already redacted from the sandbox (I-7), so quoting it
+    cannot leak a secret; a command that printed nothing adds nothing.
+    """
+    for line in excerpt.splitlines():
+        stripped = line.strip()
+        if stripped:
+            return f"; it printed: {stripped}"
+    return ""
+
 
 def _reason(error: BaseException) -> str:
     """Return one readable line for a failure that ended a step."""
@@ -654,7 +745,7 @@ def _from_record(
             f"the worktree of mission {mission.id} no longer exists at {worktree}; "
             "the mission cannot be continued"
         )
-    sandbox = Sandbox(repo, ledger=ledger)
+    sandbox = JunitSandbox(repo, ledger=ledger)
     sandbox.adopt(worktree, mission.branch or "")
     record = _MissionRecord(mission, until=loaded.until, sandbox=sandbox)
     record.seq = loaded.seq

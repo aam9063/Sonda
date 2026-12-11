@@ -92,8 +92,63 @@ mapped to code and to a reproduction path.
 - `POST /api/missions/{id}/approve`: the only API path past the mission gate (I-9). Unknown id is 404, a mission that is
   not waiting at the gate or already terminal is 409. No `--yes`, no bulk approval, and `sonda.mcp` exposes no approval
   tool.
+- `POST /api/missions/{id}/discard`: the way out of a mission without a model (S8, S9). Unknown id is 404, an already
+  terminal mission is 409, and it removes the mission worktree while keeping its `sonda/<slug>` branch.
 - Code location: `src/sonda/api/`.
 
+## Mission board
+- What it is (user point of view): the live column of mission steps under the radar, where every gate step offers
+  Approve, Open in editor or Discard and the mission talks as it happens.
+- Sub-features: intent form, live step list over SSE, stop reason, receipt path, `vscode://file/` editor link,
+  behaviour diff slot.
+- How to reach it: the board below the radar; start a mission from its intent form, or from the command bar with any
+  text that is not `radar` or `table`.
+- Keyboard shortcuts: `Cmd+K` / `Ctrl+K` opens the palette; Enter there seeds the board and starts the mission.
+- Selectors for programmatic control: `mission-board`, `mission-empty`, `mission-intent`, `mission-start`,
+  `mission-step` (plus `data-step-name` and `data-state`), `mission-step-name`, `mission-step-state`, `mission-state`,
+  `mission-stop-reason`, `mission-approve`, `mission-discard`, `mission-open-editor`, `mission-receipt`,
+  `mission-diff`, `mission-error`.
+- Code location: `ui/src/features/missions/`.
+- Backend/API involved: `POST /api/missions`, `GET /api/missions/{id}/events` (SSE),
+  `POST /api/missions/{id}/approve`, `POST /api/missions/{id}/discard`.
+- Known pitfalls: the board walks every mission to `receipt`; the start POST runs the whole walk synchronously, so the
+  steps paint from the stream replay once it returns; a stopped mission is terminal, so both actions disable, and the
+  engine keeps the `sonda/<slug>` branch after removing the worktree, so a repeat run needs a fresh intent (the e2e
+  suite appends a run token). In e2e the model is the fake provider configured in `ui/playwright.config.ts` via
+  `SONDA_LLM_PROVIDER=fake` and `SONDA_LLM_FAKE_REPLIES`.
+- The `testdata/fixture-shop` acceptance (branch in a worktree, green net, receipt) runs the derived allowlist `pytest`
+  plus `pnpm -C web exec ng test --watch=false`: the fixture ships a stub `ng` in `web/node_modules/.bin` so that
+  command exits 0 on an empty suite without installing anything, and it needs a POSIX environment because the sandbox
+  cannot launch the Windows `.cmd` pnpm shim.
+
+## Behavior diff
+- What it is (user point of view): the per-test table of what the proposed change does, with a verdict per case.
+- Sub-features: case rows with before and after, verdict colour and icon and label, legend, honest empty state.
+- How to reach it: inside the mission board once the engine produced the cases: the `behavior_diff` step finished or
+  the mission reached `receipt`.
+- Keyboard shortcuts: none.
+- Selectors for programmatic control: `behavior-diff`, `behavior-diff-empty`, `behavior-diff-row` (plus
+  `data-verdict`), `behavior-diff-test`, `behavior-diff-before`, `behavior-diff-after`, `behavior-diff-verdict`,
+  `behavior-diff-legend`.
+- Code location: `ui/src/features/behavior-diff/`.
+- Backend/API involved: the mission payload `cases`, carried by `POST /api/missions`,
+  `POST /api/missions/{id}/approve` and the SSE events.
+- Known pitfalls: the `requested` verdict is a heuristic that compares the test's file with the files the proposal
+  asked to touch, so the UI presents it as an inference, never a fact; the table needs a suite that reports per-test
+  outcomes (the engine runs pytest with `--junitxml`), and anything else renders the empty state, not an error.
+
+## Command bar
+- What it is (user point of view): the `Cmd+K` palette: `radar` and `table` switch the view, any other text seeds a
+  mission intent on the board and starts it.
+- Sub-features: command parsing, hint buttons, focus trap and focus restore.
+- How to reach it: `Cmd+K` / `Ctrl+K` from anywhere.
+- Keyboard shortcuts: `Cmd+K` / `Ctrl+K` toggles it, Escape closes it, Tab cycles inside it.
+- Selectors for programmatic control: `command-bar`, `command-bar-input`, `command-bar-hint-radar`,
+  `command-bar-hint-table`.
+- Code location: `ui/src/features/command-bar/`.
+- Backend/API involved: none of its own; a mission command reaches `POST /api/missions` through the board.
+- Known pitfalls: there is no draft mode: any text that is not exactly `radar` or `table` starts a real mission at the
+  gate the moment Enter is pressed; the palette only mounts while it is open, so tests must reopen it each time.
 
 ## Impact wave
 - What it is (user point of view): what breaks if this node changes, with the tests that cover it.
@@ -123,5 +178,5 @@ mapped to code and to a reproduction path.
 
 ## Seed entries still pending
 
-Impact wave, flight trace, command bar, mission board, behaviour diff, first-day tour and the landing
-report arrive in M3, M4 and M5; each lands here with its selectors in the same PR that builds it.
+The first-day tour and the landing report arrive in M5; each lands here with its selectors in the same PR that builds
+it.

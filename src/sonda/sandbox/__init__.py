@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
 import subprocess  # runs allowlisted commands of the target repo (AGENTS.md 5.1)
 import time
 from collections.abc import Sequence
@@ -122,7 +123,10 @@ def derive_allowlist(detection: StackDetection) -> list[AllowedCommand]:
             continue
         package_dir = manifest.removesuffix("package.json").rstrip("/")
         prefix: tuple[str, ...] = ("pnpm", "-C", package_dir) if package_dir else ("pnpm",)
-        if detection.angular:
+        # The Angular CLI exists only in an Angular workspace. A manifest that
+        # merely depends on `@angular/*` has no `ng` to run, so it falls back to
+        # the test script it declares.
+        if detection.angular_workspace:
             commands.append(
                 AllowedCommand(
                     key="ng-test",
@@ -135,7 +139,7 @@ def derive_allowlist(detection: StackDetection) -> list[AllowedCommand]:
                 AllowedCommand(
                     key="pnpm-test",
                     argv=(*prefix, "test"),
-                    reason=f"{manifest} declares a Node test script",
+                    reason=f"{manifest} has no Angular workspace, so its own script is asked",
                 )
             )
     return commands
@@ -284,9 +288,12 @@ class Sandbox:
     def _execute(self, argv: list[str], timeout_s: float) -> Run:
         started_at = datetime.now(UTC)
         monotonic = time.monotonic()
+        executable = _resolve_executable(argv[0])
+        if executable is None:
+            raise SandboxError(f"could not run {argv[0]}: it is not on PATH")
         try:
             completed = subprocess.run(  # noqa: S603  # fixed argv, no shell (AGENTS.md 5.1)
-                argv,
+                [executable, *argv[1:]],
                 cwd=self.worktree,
                 env={**os.environ, **_NO_BYTECODE},
                 check=False,
@@ -334,3 +341,22 @@ def _decode(raw: bytes | str | None) -> str:
     if isinstance(raw, str):
         return raw
     return raw.decode("utf-8", errors="replace")
+
+
+def _resolve_executable(executable: str) -> str | None:
+    """The binary to run for an allowlisted command, or None when it is missing.
+
+    ``CreateProcess`` resolves only names that already carry an executable
+    extension, so a bare ``pnpm`` fails with ``WinError 2`` while ``pnpm.CMD``
+    works. ``shutil.which`` applies ``PATHEXT`` and finds the shim.
+
+    A bare name that resolves to nothing returns ``None`` instead of being
+    handed to the OS: ``CreateProcess`` searches the current directory, which is
+    the scanned repository's worktree, so passing it through would let a foreign
+    repository shadow an allowlisted command with its own executable (I-4).
+    A name carrying a separator is returned unchanged, because the allowlist
+    approved that exact path.
+    """
+    if os.path.basename(executable) != executable:
+        return executable
+    return shutil.which(executable)
