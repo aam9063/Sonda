@@ -102,3 +102,46 @@ jobs:
             echo "FAIL: sonda/api/static/index.html is not inside the wheel" >&2
             exit 1
           }
+
+  dogfood:
+    name: dogfood sonda verify --ci on its own repository
+    runs-on: ubuntu-latest
+    needs: checks
+    env:
+      PYTHON_VERSION: "3.14"
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.10"
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "11.4.0"
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: Install UI dependencies
+        run: pnpm -C ui install --frozen-lockfile
+
+      - name: Install Python dependencies
+        run: uv sync --locked
+
+      - name: Scan its own repository
+        run: uv run sonda scan .
+
+      - name: Verify its own freshness gate
+        run: uv run sonda verify --ci . --base-ref origin/dev

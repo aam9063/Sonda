@@ -4,8 +4,8 @@ Sonda takes an engineer from an unfamiliar repository to a first safe change, an
 that work live on a visual radar where every claim carries its evidence and expires when
 the code changes.
 
-Status: **M0 bootstrap**. There is no scan engine yet. This repository holds the tooling,
-the deterministic fixture and the CI contract that the following milestones build on.
+Status: **M6 in progress**. The scan engine, radar, missions, MCP server and landing report
+are built (M1 to M5); the bench and the demo are landing here.
 
 ## How to work here
 
@@ -38,6 +38,23 @@ which is where the installed `sonda open` looks for it. Only building the UI
 needs Node 24 and pnpm: `uv sync` (editable install) never runs Node, and a
 machine without pnpm can still install and run Sonda when `ui/dist` already
 exists.
+
+## Bench
+
+`sonda bench --fetch` clones the pinned public repositories and measures the entry-point
+precision/recall and the scan time against the hand-written ground truth in `bench/<name>/truth.yaml`:
+
+| Repository | Precision | Recall | Scan time |
+|---|---|---|---|
+| full-stack-fastapi-template | 1.00 | 1.00 | 1.6s |
+| angular-realworld-example-app | 1.00 | 0.66 | 0.7s |
+
+The angular recall is honest: the scanner finds the components and services but not the 13 lazy
+`loadComponent`/`loadChildren` routes, which the truth lists so the number stays below 1.00.
+
+The other two metrics are asserted by the test suites rather than re-measured per run: stale
+detection (mutate a file, exactly the anchored claims go stale) is `tests/verify` and
+`tests/invariants` I-3; the mission green-net rate is the M4 acceptance in `ui/e2e`.
 
 ## Layout
 

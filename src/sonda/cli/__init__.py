@@ -21,6 +21,7 @@ from rich.console import Console
 from rich.table import Table
 
 from sonda.cli import open as open_logic
+from sonda.cli.bench import BenchOutput, run_bench
 from sonda.cli.errors import CliError
 from sonda.cli.mission import approve_mission, discard_mission, start_mission
 from sonda.cli.report import run_report
@@ -246,6 +247,46 @@ def _report_table(output: ReportOutput) -> Table:
     for tag, count in output.fresh_by_tag.items():
         table.add_row(f"Fresh ({tag})", str(count))
     table.add_row("Excluded (stale/missing)", str(output.excluded))
+    return table
+
+
+@app.command()
+def bench(
+    fetch: Annotated[
+        bool,
+        typer.Option("--fetch", help="Clone the pinned commits before measuring."),
+    ] = False,
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="One JSON object on stdout instead of the Rich table."),
+    ] = False,
+) -> None:
+    """Measure entry-point precision, recall and scan time on the pinned repos."""
+    try:
+        output = run_bench(fetch=fetch)
+    except (CliError, OSError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(1) from error
+    if json_output:
+        typer.echo(output.model_dump_json())
+        return
+    Console().print(_bench_table(output))
+
+
+def _bench_table(output: BenchOutput) -> Table:
+    table = Table(title="Sonda bench")
+    table.add_column("Repository")
+    table.add_column("Precision", justify="right")
+    table.add_column("Recall", justify="right")
+    table.add_column("Scan time", justify="right")
+    for row in output.repos:
+        if row.skipped is not None:
+            table.add_row(row.name, "-", "-", f"skipped: {row.skipped}")
+            continue
+        precision = f"{row.precision:.2f}" if row.precision is not None else "-"
+        recall = f"{row.recall:.2f}" if row.recall is not None else "-"
+        scan_time = f"{row.scan_time_seconds:.2f}s" if row.scan_time_seconds is not None else "-"
+        table.add_row(row.name, precision, recall, scan_time)
     return table
 
 
