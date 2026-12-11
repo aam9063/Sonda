@@ -1,9 +1,7 @@
 # Sonda
 
 <p align="center">
-  <img src="docs/demo.gif" alt="Sonda: del repositorio desconocido al primer cambio seguro" width="840" />
-  <br>
-  <!-- GIF DE LA DEMO: sustituye docs/demo.gif por el gif de 90 segundos. -->
+  <img src="docs/demo.gif" alt="Sonda: from an unfamiliar repository to a first safe change" width="840" />
 </p>
 
 Sonda takes an engineer from an unfamiliar repository to a first safe change, and shows that
