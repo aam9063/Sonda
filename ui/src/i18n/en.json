@@ -46,7 +46,7 @@
   "table.column.path": "Path",
   "table.column.ring": "Ring",
   "table.column.language": "Language",
-  "table.column.churn": "Changes 90d",
+  "table.column.churn": "Changes",
   "table.column.owners": "Owners",
   "table.column.risk": "Risk",
   "table.column.stale": "Stale",

@@ -345,11 +345,7 @@ export function App(): JSX.Element {
               </div>
             ))}
           </section>
-          <div
-            className={`grid items-start gap-5 ${
-              view === "table" ? "grid-cols-1" : "lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
-            }`}
-          >
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <div className={`${CARD_CLASSES} p-4`}>
               <h2 className={HEADING_CLASSES}>
                 {translate(locale, view === "radar" ? "radar.title" : "table.title")}
@@ -385,11 +381,7 @@ export function App(): JSX.Element {
                 />
               )}
             </div>
-            <div
-              className={`flex flex-col gap-5 ${
-                view === "table" ? "lg:grid lg:grid-cols-2 lg:items-start" : ""
-              }`}
-            >
+            <div className="flex flex-col gap-5">
               {panel === "claim" ? (
                 <EvidencePanel
                   locale={locale}

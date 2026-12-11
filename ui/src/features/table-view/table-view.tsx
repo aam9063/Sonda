@@ -26,18 +26,18 @@ const RISK_HIGH_THRESHOLD = 0.7;
 
 /** The columns, in order, with the width percent that keeps the table inside its card. */
 const COLUMNS: readonly { key: TranslationKey; width: string }[] = [
-  { key: "table.column.path", width: "32%" },
+  { key: "table.column.path", width: "36%" },
   { key: "table.column.ring", width: "8%" },
-  { key: "table.column.language", width: "11%" },
+  { key: "table.column.language", width: "14%" },
   { key: "table.column.churn", width: "12%" },
-  { key: "table.column.owners", width: "14%" },
-  { key: "table.column.risk", width: "9%" },
-  { key: "table.column.stale", width: "14%" },
+  { key: "table.column.owners", width: "12%" },
+  { key: "table.column.risk", width: "8%" },
+  { key: "table.column.stale", width: "10%" },
 ];
 
-const CELL_CLASSES = "truncate whitespace-nowrap px-2 py-1.5 align-middle";
+const CELL_CLASSES = "truncate whitespace-nowrap px-1.5 py-1.5 align-middle";
 const HEADER_CLASSES =
-  "truncate whitespace-nowrap border-b border-slate-300 px-2 py-1.5 text-left align-bottom font-mono text-xs font-normal text-slate-500 dark:border-sonda-line dark:text-sonda-muted";
+  "truncate whitespace-nowrap border-b border-slate-300 px-1.5 py-1.5 text-left align-bottom font-mono text-[11px] font-normal text-slate-500 dark:border-sonda-line dark:text-sonda-muted";
 
 const RING_KEYS: Record<TableViewRing, TranslationKey> = {
   1: "radar.ring.1",
@@ -186,7 +186,7 @@ export function TableView({
                 }}
                 tabIndex={0}
               >
-                <td className={`${CELL_CLASSES} font-mono`} title={node.path}>
+                <td className={`${CELL_CLASSES} font-mono text-xs`} title={node.path}>
                   {node.path}
                 </td>
                 <td className={CELL_CLASSES} title={ring}>
