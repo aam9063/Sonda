@@ -203,3 +203,10 @@ def test_a_jwt_wrapped_across_lines_is_fully_redacted() -> None:
 
 def test_an_ordinary_line_break_is_not_redacted() -> None:
     assert redact("first line\nsecond line") == "first line\nsecond line"
+
+
+def test_a_token_wrapped_with_crlf_is_fully_redacted() -> None:
+    """Windows-style wrapped tokens use the same redaction (R3-002)."""
+    wrapped = "token: ghp_0123456789abcdef\r\nghijklmnopqrstuvwxyz"
+    assert "ghijklmnopqrstuvwxyz" not in redact(wrapped)
+    assert "[redacted:github-token]" in redact(wrapped)
