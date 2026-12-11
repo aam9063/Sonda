@@ -177,3 +177,55 @@ def test_a_name_that_merely_contains_a_keyword_is_not_a_secret_name() -> None:
     text = 'token_type = "Bearer"'
 
     assert redact(text) == text
+
+
+def test_a_token_wrapped_across_lines_is_fully_redacted() -> None:
+    """A token split by a line break must not leave its continuation raw (I-7)."""
+    wrapped_github = "token: ghp_0123456789abcdef\nghijklmnopqrstuvwxyz"
+    assert "ghijklmnopqrstuvwxyz" not in redact(wrapped_github)
+    assert "[redacted:github-token]" in redact(wrapped_github)
+
+
+def test_a_key_wrapped_across_lines_is_fully_redacted() -> None:
+    wrapped = "sk-proj-0123456789ab\ncdefghijklmnop"
+    assert "cdefghijklmnop" not in redact(wrapped)
+    assert "[redacted:openai-key]" in redact(wrapped)
+
+
+def test_a_jwt_wrapped_across_lines_is_fully_redacted() -> None:
+    wrapped = (
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0\n"
+        ".dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+    )
+    assert "dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U" not in redact(wrapped)
+    assert "[redacted:jwt]" in redact(wrapped)
+
+
+def test_an_ordinary_line_break_is_not_redacted() -> None:
+    assert redact("first line\nsecond line") == "first line\nsecond line"
+
+
+def test_a_token_wrapped_with_crlf_is_fully_redacted() -> None:
+    """Windows-style wrapped tokens use the same redaction (R3-002)."""
+    wrapped = "token: ghp_0123456789abcdef\r\nghijklmnopqrstuvwxyz"
+    assert "ghijklmnopqrstuvwxyz" not in redact(wrapped)
+    assert "[redacted:github-token]" in redact(wrapped)
+
+
+def test_a_token_followed_by_a_short_code_keeps_the_next_line() -> None:
+    """A line that is not entirely the token's alphabet is not swallowed."""
+    redacted = redact("ghp_0123456789abcdefghijklmn\n200 OK")
+    assert "200 OK" in redacted
+    assert "[redacted:github-token]" in redacted
+
+
+def test_a_token_split_right_after_the_prefix_is_a_known_residual() -> None:
+    """A token broken before any 16-char run is a documented blind spot.
+
+    The pattern needs at least 16 characters before the break to recognize the
+    token, so a split immediately after the prefix leaves both fragments raw.
+    This test pins the current behavior so a future fix flips it deliberately,
+    not accidentally.
+    """
+    split_at_prefix = "ghp_\n0123456789abcdef"
+    assert "0123456789abcdef" in redact(split_at_prefix)
