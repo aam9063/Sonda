@@ -66,6 +66,7 @@ test("previous returns to the earlier stop", async ({ page }) => {
 
 test("Shift+T opens the tour and Escape closes it", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByTestId("tour-open")).toBeVisible();
   await page.keyboard.press("Shift+T");
   await expect(page.getByTestId("tour")).toBeVisible();
   await expect(page.getByTestId("tour-stop-entry-points")).toBeVisible();
